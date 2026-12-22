@@ -1,4 +1,4 @@
-import { ACCESSORY_KINDS, createAccessory, drawItem } from '../accessories.js';
+import { ACCESSORY_KINDS, createAccessory, drawItem } from '../accessories/accessories.js';
 import { GIFT } from '../config.js';
 import { clamp, randomBetween } from '../random.js';
 import { drawBox, drawParachute } from './giftPainter.js';

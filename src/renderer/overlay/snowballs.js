@@ -1,4 +1,4 @@
-import { getSlot } from './accessories.js';
+import { getSlot } from './accessories/accessories.js';
 import { BALL, FIRE, FLOOR, SNOWMAN } from './config.js';
 import { clamp, randomBetween } from './random.js';
 import {

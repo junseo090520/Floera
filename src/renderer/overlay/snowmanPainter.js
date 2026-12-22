@@ -1,4 +1,4 @@
-import { drawWorn, getSlot } from './accessories.js';
+import { drawWorn, getSlot } from './accessories/accessories.js';
 import { SNOWMAN_LOOK as LOOK } from './config.js';
 import { tierRadius, tierY, topTier } from './snowman.js';
 
@@ -10,24 +10,25 @@ function fillEllipse(context, x, y, radiusX, radiusY, angle = 0) {
   context.fill();
 }
 
-// 나뭇가지 팔. side는 왼쪽 -1, 오른쪽 1이다.
-function drawArm(context, radius, side) {
+// 나뭇가지 팔. side는 왼쪽 -1, 오른쪽 1이다. 장갑을 끼면 손가락이 장갑 밖으로 나오지 않게 그리지 않는다.
+function drawArm(context, radius, side, hasMittens) {
   context.strokeStyle = LOOK.armColor;
   context.lineWidth = Math.max(1.2, radius * 0.075);
   context.lineCap = 'round';
   context.beginPath();
   context.moveTo(side * radius * 0.84, -radius * 0.22);
   context.quadraticCurveTo(side * radius * 1.16, -radius * 0.3, side * radius * 1.38, -radius * 0.68);
-  for (const [x, y] of [[1.24, -0.86], [1.46, -0.92], [1.62, -0.76]]) {
+  const fingers = hasMittens ? [] : [[1.24, -0.86], [1.46, -0.92], [1.62, -0.76]];
+  for (const [x, y] of fingers) {
     context.moveTo(side * radius * 1.38, -radius * 0.68);
     context.lineTo(side * radius * x, radius * y);
   }
   context.stroke();
 }
 
-function drawArms(context, radius) {
-  drawArm(context, radius, -1);
-  drawArm(context, radius, 1);
+function drawArms(context, radius, hasMittens) {
+  drawArm(context, radius, -1, hasMittens);
+  drawArm(context, radius, 1, hasMittens);
 }
 
 function drawButtons(context, radius) {
@@ -103,7 +104,7 @@ export function drawSnowman(context, snowman, drawSphere) {
 
   const wear = { ...snowman.wear };
   if (snowman.tryOn) wear[getSlot(snowman.tryOn)] = snowman.tryOn;
-  drawDetail(head - 1, drawArms);
+  drawDetail(head - 1, (target, radius) => drawArms(target, radius, Boolean(wear.hands)));
   drawSphere(snowman.x, snowman.y, snowman.radius);
   for (const { radius, offsetY, shiftX, shiftY } of snowman.upper) {
     drawSphere(snowman.x + shiftX, snowman.y + offsetY + shiftY, radius);
@@ -115,7 +116,11 @@ export function drawSnowman(context, snowman, drawSphere) {
   drawDetail(head, (target, radius) => {
     drawWorn(target, wear.neck, radius);
     drawFace(target, radius, openness);
+    drawWorn(target, wear.face, radius);
     drawWorn(target, wear.head, radius);
   });
-  drawDetail(head - 1, (target, radius) => drawWorn(target, wear.hands, radius));
+  drawDetail(head - 1, (target, radius) => {
+    drawWorn(target, wear.held, radius);
+    drawWorn(target, wear.hands, radius);
+  });
 }
