@@ -90,6 +90,10 @@ export const BALL = {
   gatherRadius: 24,
   gatherRate: 9,
   rollGatherRate: 1.2,
+  pushGatherRate: 4,
+  // 끌고 있는 눈덩이가 바닥에서 떨어지려면 반지름의 이 비율만큼 들어 올려야 한다.
+  liftRatio: 1.2,
+  maxLift: 24,
   gravity: 1500,
   bounce: 0.22,
   rollFriction: 0.9,

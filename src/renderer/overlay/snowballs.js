@@ -57,6 +57,8 @@ export class Snowballs {
     this.gathering = false;
     this.pointer = { x: 0, y: 0 };
     this.grabOffset = { x: 0, y: 0 };
+    // 끌고 있는 눈덩이가 바닥에 닿아 있을 때의 바닥 높이. 떠 있으면 null이다.
+    this.heldGround = null;
     this.texture = createTexture();
     this.shading = createShading();
   }
@@ -90,10 +92,10 @@ export class Snowballs {
     this.pointer.x = x;
     this.pointer.y = y;
     this.held = this.ballAt(x, y);
-    // 눈사람은 어느 단을 잡아도 몸통이 커서로 튀지 않도록 잡은 위치를 유지한다.
-    const keepsOffset = this.held !== null && isSnowman(this.held);
-    this.grabOffset.x = keepsOffset ? this.held.x - x : 0;
-    this.grabOffset.y = keepsOffset ? this.held.y - y : 0;
+    // 어느 부분을 잡아도 중심이 커서로 튀어 바닥에서 뜨지 않도록 잡은 위치를 유지한다.
+    this.grabOffset.x = this.held ? this.held.x - x : 0;
+    this.grabOffset.y = this.held ? this.held.y - y : 0;
+    this.heldGround = this.held?.grounded ? this.groundFor(this.held) : null;
     this.gathering = this.held === null && this.isSnowPile(x, y);
     if (this.gathering) {
       this.held = { x, y, vx: 0, vy: 0, radius: 1, upper: [], angle: 0, grounded: false };
@@ -170,11 +172,22 @@ export class Snowballs {
     ball.vx = clamp((ball.x - previousX) / dt, -limit, limit);
     ball.vy = clamp((ball.y - previousY) / dt, -limit, limit);
     const ground = this.groundFor(ball);
+    if (!this.gathering) this.followGround(ball, ground);
     ball.grounded = ball.y >= ground;
-    if (ball.y > ground) {
+    this.heldGround = ball.grounded ? ground : null;
+    if (ball.grounded) {
       ball.y = ground;
+      ball.vy = 0;
       this.roll(ball, ball.x - previousX);
     }
+  }
+
+  // 바닥에서 끄는 동안에는 눈의 높낮이를 따라 구르고, 충분히 들어 올렸을 때만 떨어진다.
+  followGround(ball, ground) {
+    if (this.heldGround === null) return;
+    this.grabOffset.y += ground - this.heldGround;
+    const lift = ground - (this.pointer.y + this.grabOffset.y);
+    if (lift < Math.min(BALL.maxLift, ball.radius * BALL.liftRatio)) ball.y = ground;
   }
 
   moveFreely(ball, dt, cursor) {
@@ -220,7 +233,9 @@ export class Snowballs {
     if (isSnowman(ball)) return;
     ball.angle += distance / ball.radius;
     if (ball.radius >= BALL.maxRadius || Math.abs(distance) < 0.1) return;
-    const depth = Math.min(1, Math.abs(distance) * 0.05) * BALL.rollGatherRate;
+    const isPushed = ball === this.held && !this.gathering;
+    const rate = isPushed ? BALL.pushGatherRate : BALL.rollGatherRate;
+    const depth = Math.min(1, Math.abs(distance) * 0.05) * rate;
     this.grow(ball, this.surfaces.floor.remove(ball.x, ball.radius * 0.6, depth));
   }
 
