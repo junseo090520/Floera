@@ -5,6 +5,9 @@ const overlayWindows = require('./overlayWindows');
 const settingsWindow = require('./settingsWindow');
 const tray = require('./tray');
 
+// Windows 시작 시 자동 실행된 경우를 구분하는 실행 인자. 이때는 설정 창을 열지 않는다.
+const HIDDEN_LAUNCH_ARG = '--hidden';
+
 function applySettings(settings) {
   overlayWindows.applySettings(settings);
   settingsWindow.sendSettings(settings);
@@ -19,7 +22,7 @@ function getLaunchAtLogin() {
   return {
     // 개발 모드에서는 electron.exe 자체가 등록되므로 설치된 앱에서만 허용한다.
     available: app.isPackaged,
-    enabled: app.isPackaged && app.getLoginItemSettings().openAtLogin,
+    enabled: app.isPackaged && app.getLoginItemSettings({ args: [HIDDEN_LAUNCH_ARG] }).openAtLogin,
   };
 }
 
@@ -38,7 +41,9 @@ function registerSettingsIpc() {
   }));
   handleFromSettings('settings:update', (changes) => updateSettings(changes));
   handleFromSettings('settings:set-launch-at-login', (enabled) => {
-    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: enabled === true });
+    if (app.isPackaged) {
+      app.setLoginItemSettings({ openAtLogin: enabled === true, args: [HIDDEN_LAUNCH_ARG] });
+    }
     return getLaunchAtLogin();
   });
   handleFromSettings('app:quit', () => app.quit());
@@ -64,5 +69,6 @@ if (!app.requestSingleInstanceLock()) {
     });
     overlayWindows.start();
     applySettings(settingsStore.get());
+    if (!process.argv.includes(HIDDEN_LAUNCH_ARG)) settingsWindow.open();
   });
 }
