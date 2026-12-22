@@ -158,6 +158,10 @@ export class Snowballs {
       if (ball === this.held) this.followPointer(ball, dt);
       else this.moveFreely(ball, dt, cursor);
       if (isSnowman(ball)) settle(ball, dt);
+      if (this.isPressedToTop(ball)) {
+        this.crumble(ball);
+        continue;
+      }
       if (raining && ball !== this.held) {
         const previousRadius = ball.radius;
         ball.radius -= BALL.rainShrinkPerSecond * dt;
@@ -166,6 +170,13 @@ export class Snowballs {
       }
     }
     this.resolveCollisions();
+  }
+
+  // 눈이 높이 쌓여 바닥에 서 있는 눈사람의 머리가 화면 위쪽 끝에 닿았는지 확인한다.
+  isPressedToTop(ball) {
+    if (!isSnowman(ball) || ball === this.held || !ball.grounded) return false;
+    const head = topTier(ball);
+    return tierY(ball, head) - tierRadius(ball, head) <= 0;
   }
 
   followPointer(ball, dt) {
