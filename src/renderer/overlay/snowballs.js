@@ -1,6 +1,6 @@
 import { BALL, FLOOR, SNOWMAN } from './config.js';
 import { clamp, randomBetween } from './random.js';
-import { canStack, drawSnowman, headY, isSnowman, settleHead, stack } from './snowman.js';
+import { drawSnowman, getStackResult, headY, isAbove, isSnowman, settleHead, stack } from './snowman.js';
 
 const SPRITE_SIZE = 128;
 
@@ -228,10 +228,16 @@ export class Snowballs {
         const a = this.balls[first];
         const b = this.balls[second];
         const [upper, lower] = a.y < b.y ? [a, b] : [b, a];
-        if (!canStack(upper, lower)) {
+        if (!isAbove(upper, lower)) {
           this.collide(a, b);
         } else if (upper !== this.held && this.isTouching(upper, lower)) {
-          this.combine(upper, lower);
+          const result = getStackResult(upper, lower);
+          if (result === 'rollOff') {
+            this.rollOff(upper, lower);
+            continue;
+          }
+          if (result === 'combine') this.combine(upper, lower);
+          else this.crush(upper, lower);
           break;
         }
       }
@@ -247,6 +253,32 @@ export class Snowballs {
     this.balls.splice(this.balls.indexOf(upper), 1);
     if (lower === this.held) this.release();
     this.snowfall.burst(lower.x, lower.y - lower.radius, 10, 70);
+  }
+
+  // 아래 눈덩이가 무게를 이기지 못하고 부서진다.
+  crush(upper, lower) {
+    upper.vy *= SNOWMAN.crushSlowdown;
+    this.crumble(lower);
+  }
+
+  // 위 눈덩이가 아래 눈덩이의 표면을 타고 치우친 쪽으로 굴러떨어진다.
+  rollOff(upper, lower) {
+    const reach = upper.radius + lower.radius;
+    let direction = Math.sign(upper.x - lower.x) || (Math.random() < 0.5 ? -1 : 1);
+    const landingX = lower.x + direction * reach;
+    if (landingX < upper.radius || landingX > this.width - upper.radius) direction = -direction;
+    if (upper.vx * direction < SNOWMAN.rollOffSpeed) upper.vx = direction * SNOWMAN.rollOffSpeed;
+
+    const distance = Math.hypot(upper.x - lower.x, upper.y - lower.y) || 1;
+    const normalX = (upper.x - lower.x) / distance;
+    const normalY = (upper.y - lower.y) / distance;
+    upper.x = lower.x + normalX * reach;
+    upper.y = lower.y + normalY * reach;
+    const approach = upper.vx * normalX + upper.vy * normalY;
+    if (approach < 0) {
+      upper.vx -= normalX * approach;
+      upper.vy -= normalY * approach;
+    }
   }
 
   // 눈사람은 몸통과 머리가 각각 다른 눈덩이를 밀어낸다.

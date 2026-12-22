@@ -5,14 +5,21 @@ export const isSnowman = (ball) => ball.headRadius > 0;
 
 export const headY = (ball) => ball.y - ball.radius - ball.headRadius * SNOWMAN.neckRatio;
 
-// 공중에 있는 눈덩이가 바닥에 놓인 눈덩이 위에 있을 때만 쌓을 수 있다. 옆에서 닿으면 밀어낸다.
-export function canStack(upper, lower) {
+// 공중에 있는 눈덩이가 바닥에 놓인 눈덩이 위에 있는지 확인한다. 옆에서 닿은 경우는 제외한다.
+export function isAbove(upper, lower) {
   if (isSnowman(upper) || isSnowman(lower) || upper.grounded || !lower.grounded) return false;
   const distance = Math.hypot(lower.x - upper.x, lower.y - upper.y) || 1;
   return (lower.y - upper.y) / distance > SNOWMAN.stackSteepness;
 }
 
-// 큰 쪽을 몸통으로 삼는다. 머리가 너무 크면 남는 눈을 몸통에 더한다.
+// 위 눈덩이가 클수록 아래 눈덩이가 버티지 못한다.
+export function getStackResult(upper, lower) {
+  const ratio = upper.radius / lower.radius;
+  if (ratio >= SNOWMAN.crushRatio) return 'crush';
+  return ratio > SNOWMAN.maxStackRatio ? 'rollOff' : 'combine';
+}
+
+// 크기가 비슷하면 위쪽이 조금 더 클 수 있으므로 큰 쪽을 몸통으로 삼는다. 머리가 너무 크면 남는 눈을 몸통에 더한다.
 export function stack(upper, lower, maxRadius) {
   const large = Math.max(upper.radius, lower.radius);
   const small = Math.min(upper.radius, lower.radius);

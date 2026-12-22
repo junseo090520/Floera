@@ -105,6 +105,11 @@ export const BALL = {
 export const SNOWMAN = {
   // 이 값보다 위쪽에서 닿아야 쌓인다. (0: 옆, 1: 바로 위)
   stackSteepness: 0.7,
+  // 위 눈덩이가 아래보다 몇 배 큰지에 따라 합쳐짐 < 굴러떨어짐 < 아래가 부서짐으로 나뉜다.
+  maxStackRatio: 1.15,
+  crushRatio: 1.6,
+  rollOffSpeed: 130,
+  crushSlowdown: 0.4,
   maxHeadRatio: 0.72,
   neckRatio: 0.68,
   settleRate: 11,
