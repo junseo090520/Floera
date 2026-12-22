@@ -68,12 +68,12 @@ export class Surfaces {
         const top = icon.topAt(flake.x);
         if (previousY > top || flake.y < top) continue;
         if (icon.isFullAt(flake.x) && Math.random() < ICON.slideChance) this.slideOff(icon, flake.x);
-        else icon.deposit(flake.x, area);
+        else icon.deposit(flake.x, area / this.depositScale);
         return true;
       }
     }
     if (flake.x < 0 || flake.x > this.floor.width || flake.y < this.floor.topAt(flake.x)) return false;
-    this.floor.deposit(flake.x, area * this.depositScale);
+    this.floor.deposit(flake.x, area);
     return true;
   }
 
@@ -130,7 +130,7 @@ export class Surfaces {
     for (const surface of surfaces) {
       const { x, y } = cursor;
       if (x < surface.x - 4 || x > surface.x + surface.width + 4 || surface.heightAt(x) < 0.5) continue;
-      if (y < surface.topAt(x) - CURSOR.scatterRadius / 2 || y > surface.baseY + CURSOR.scatterRadius / 2) continue;
+      if (Math.abs(y - surface.topAt(x)) > CURSOR.scatterRadius) continue;
       const depth = CURSOR.scatterRate * dt * Math.min(3, cursor.speed / CURSOR.scatterSpeed);
       const removed = surface.remove(x, CURSOR.scatterRadius, depth);
       if (surface === this.floor) this.disturbedFor = 0;
@@ -141,6 +141,7 @@ export class Surfaces {
           surface.topAt(x) - 2,
           cursor.vx * randomBetween(0.1, 0.4) + randomBetween(-40, 40),
           cursor.vy * 0.1 - randomBetween(40, 150),
+          removed / count,
         );
       }
     }
@@ -152,8 +153,8 @@ export class Surfaces {
     if (strength <= 0 || Math.random() > strength * SURFACE.erosionPerSecond * dt * 10) return;
     const x = randomBetween(0, this.floor.width);
     if (this.floor.heightAt(x) < FLOOR.minErosionHeight) return;
-    this.floor.remove(x, 10, 0.8);
-    this.snowfall.addLoose(x, this.floor.topAt(x) - 2, windSpeed, randomBetween(-70, -20));
+    const removed = this.floor.remove(x, 10, 0.8);
+    this.snowfall.addLoose(x, this.floor.topAt(x) - 2, windSpeed, randomBetween(-70, -20), removed);
   }
 
   draw(context) {

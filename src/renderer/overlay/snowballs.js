@@ -130,20 +130,23 @@ export class Snowballs {
     const radius = radiusOf(areaOf(ball.radius) + area);
     ball.radius = Math.min(BALL.maxRadius, radius);
     // 최대 크기를 넘은 눈은 버리지 않고 다시 흩어지게 한다.
-    if (radius > BALL.maxRadius) this.snowfall.burst(ball.x, ball.y, 1, 60);
+    if (radius > BALL.maxRadius) {
+      this.snowfall.burst(ball.x, ball.y, 1, 60, { mass: areaOf(radius) - areaOf(BALL.maxRadius) });
+    }
   }
 
   crumble(ball) {
     this.balls.splice(this.balls.indexOf(ball), 1);
     if (ball === this.held) this.held = null;
     for (const { offsetY, radius } of ball.upper) {
-      this.snowfall.burst(ball.x, ball.y + offsetY, Math.round(radius), 110, ball.vx * 0.25);
+      this.snowfall.burst(ball.x, ball.y + offsetY, Math.round(radius), 110, { vx: ball.vx * 0.25 });
     }
     const count = Math.min(70, Math.round(ball.radius * 2));
+    const scattered = { vx: ball.vx * 0.25, vy: -Math.abs(ball.vy) * 0.1, mass: (massOf(ball) * 0.4) / count };
     for (let index = 0; index < count; index++) {
       const angle = randomBetween(0, Math.PI * 2);
       const distance = Math.random() * ball.radius;
-      this.snowfall.burst(ball.x + Math.cos(angle) * distance, ball.y + Math.sin(angle) * distance, 1, 110, ball.vx * 0.25, -Math.abs(ball.vy) * 0.1);
+      this.snowfall.burst(ball.x + Math.cos(angle) * distance, ball.y + Math.sin(angle) * distance, 1, 110, scattered);
     }
     const { floor } = this.surfaces;
     if (ball.y + ball.radius * 2 > floor.topAt(ball.x)) floor.deposit(ball.x, massOf(ball) * 0.6, ball.radius * 1.6);
@@ -326,7 +329,7 @@ export class Snowballs {
       return;
     }
     const { offsetY, radius } = lower.upper.pop();
-    this.snowfall.burst(lower.x, lower.y + offsetY, Math.round(radius * 2), 110);
+    this.snowfall.burst(lower.x, lower.y + offsetY, Math.round(radius * 2), 110, { mass: areaOf(radius) });
   }
 
   // 위 눈덩이가 아래 눈덩이의 표면을 타고 치우친 쪽으로 굴러떨어진다.

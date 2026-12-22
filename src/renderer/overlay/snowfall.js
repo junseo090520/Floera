@@ -33,7 +33,7 @@ export class Snowfall {
   }
 
   createFlake() {
-    return this.pool.pop() ?? { x: 0, y: 0, vx: 0, vy: 0, radius: 1, depth: 1, phase: 0, swayRate: 1, landsOnIcons: false };
+    return this.pool.pop() ?? { x: 0, y: 0, vx: 0, vy: 0, radius: 1, depth: 1, phase: 0, swayRate: 1, landsOnIcons: false, mass: 0 };
   }
 
   // depth(0~1)가 클수록 가까운 눈송이로, 더 크고 빠르고 선명하다.
@@ -59,20 +59,22 @@ export class Snowfall {
     flake.vx = windSpeed;
   }
 
-  addLoose(x, y, vx, vy) {
+  // mass는 떨어진 곳에 쌓일 눈의 면적이다. 파낸 눈보다 많이 쌓이지 않도록 만든 쪽에서 정한다.
+  addLoose(x, y, vx, vy, mass = 0) {
     if (this.loose.length >= SNOW.maxLooseFlakes) return;
     const flake = this.prepareFlake(this.createFlake(), x, y);
     flake.vx = vx;
     flake.vy = vy;
     flake.landsOnIcons = false;
+    flake.mass = mass;
     this.loose.push(flake);
   }
 
-  burst(x, y, count, speed, vx = 0, vy = 0) {
+  burst(x, y, count, speed, { vx = 0, vy = 0, mass = 0 } = {}) {
     for (let index = 0; index < count; index++) {
       const angle = randomBetween(0, Math.PI * 2);
       const power = randomBetween(0.2, 1) * speed;
-      this.addLoose(x, y, vx + Math.cos(angle) * power, vy + Math.sin(angle) * power - speed * 0.4);
+      this.addLoose(x, y, vx + Math.cos(angle) * power, vy + Math.sin(angle) * power - speed * 0.4, mass / count);
     }
   }
 
@@ -100,7 +102,10 @@ export class Snowfall {
         const previousY = flake.y;
         this.moveFlake(flake, dt, wind.speed, speedScale);
         if (reach > 0) cursor.applyTo(flake, dt, reach);
-        const landed = fire.melts(flake) || surfaces.land(flake, previousY, (flake.radius * scale) ** 2 * SNOW.depositPerRadiusSquared);
+        const mass = isLoose
+          ? flake.mass
+          : (flake.radius * scale) ** 2 * SNOW.depositPerRadiusSquared * surfaces.depositScale;
+        const landed = fire.melts(flake) || surfaces.land(flake, previousY, mass);
         const lost = flake.y > this.height + 10 || flake.x < -this.width * 1.1 || flake.x > this.width * 2.1;
         if (!landed && !lost) continue;
         if (!isLoose && list.length <= this.target) {
