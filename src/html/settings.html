@@ -31,17 +31,25 @@
       </section>
 
       <section aria-labelledby="pile-title">
-        <h2 id="pile-title">쌓인 눈</h2>
+        <h2 id="pile-title">눈 놀이</h2>
         <div data-weather="snow">
-          <label class="slider"><span>최대 높이</span><input type="range" name="snowDepth" aria-describedby="depth-hint"><output></output></label>
+          <label class="slider"><span>눈 높이</span><input type="range" name="snowDepth" aria-describedby="depth-hint"><output></output></label>
           <small id="depth-hint" class="slider-hint">눈에 덮인 아이콘은 클릭되지 않습니다.</small>
         </div>
         <div class="row" data-weather="snow">
           <span class="text" id="tiers-label">눈사람 최대 단수</span>
-          <div class="stepper" role="group" aria-labelledby="tiers-label" data-name="maxSnowmanTiers">
+          <div class="stepper" role="group" aria-labelledby="tiers-label" data-name="maxSnowmanTiers" data-unit="단">
             <button type="button" data-step="-1" aria-label="한 단 줄이기">−</button>
             <output aria-live="polite"></output>
             <button type="button" data-step="1" aria-label="한 단 늘리기">+</button>
+          </div>
+        </div>
+        <div class="row" data-weather="snow">
+          <span class="text"><span id="santa-label">산타가 오는 간격</span><small>짧을수록 선물을 자주 떨어뜨립니다.</small></span>
+          <div class="stepper" role="group" aria-labelledby="santa-label" data-name="santaInterval" data-unit="분">
+            <button type="button" data-step="-1" aria-label="1분 줄이기">−</button>
+            <output aria-live="polite"></output>
+            <button type="button" data-step="1" aria-label="1분 늘리기">+</button>
           </div>
         </div>
         <label class="row">

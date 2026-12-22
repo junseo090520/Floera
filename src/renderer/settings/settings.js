@@ -28,9 +28,9 @@ function render() {
     slider.querySelector('output').textContent = `${settings[input.name]}%`;
   }
   for (const stepper of steppers) {
-    const { name } = stepper.dataset;
+    const { name, unit } = stepper.dataset;
     const value = settings[name];
-    stepper.querySelector('output').textContent = `${value}단`;
+    stepper.querySelector('output').textContent = `${value}${unit}`;
     stepper.querySelector('[data-step="-1"]').disabled = value <= ranges[name].min;
     stepper.querySelector('[data-step="1"]').disabled = value >= ranges[name].max;
   }

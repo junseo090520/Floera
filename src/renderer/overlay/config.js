@@ -219,11 +219,11 @@ export const SNOWMAN_LOOK = {
 };
 
 export const SANTA = {
-  // 산타가 오는 간격(초). 바탕화면이 보이는 동안에만 시간이 흐른다.
+  // 처음 오기까지의 시간(초). 바탕화면이 보이는 동안에만 시간이 흐른다.
   minFirstWait: 40,
   maxFirstWait: 90,
-  minWait: 150,
-  maxWait: 330,
+  // 그다음부터는 설정한 간격에서 이 비율만큼 앞뒤로 달라진다.
+  waitVariation: 0.3,
   retryWait: 30,
   // 하늘이 이보다 좁으면 오지 않는다.
   minClearance: 280,

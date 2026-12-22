@@ -9,6 +9,7 @@ export class Santa {
     this.flight = null;
     this.sparkles = [];
     this.waiting = randomBetween(SANTA.minFirstWait, SANTA.maxFirstWait);
+    this.interval = null;
   }
 
   resize(width, height) {
@@ -16,7 +17,15 @@ export class Santa {
     this.height = height;
   }
 
-  update(dt, { surfaces, snowing }) {
+  // 간격을 바꾸면 이미 기다리던 시간에도 바로 반영한다.
+  setInterval(minutes) {
+    if (minutes === this.interval) return;
+    if (this.interval !== null) this.waiting *= minutes / this.interval;
+    this.interval = minutes;
+  }
+
+  update(dt, { settings, surfaces, snowing }) {
+    this.setInterval(settings.santaInterval);
     this.updateSparkles(dt);
     if (this.flight) {
       this.fly(dt);
@@ -44,7 +53,7 @@ export class Santa {
       dropX: this.width * randomBetween(0.22, 0.78),
       hasDropped: false,
     };
-    this.waiting = randomBetween(SANTA.minWait, SANTA.maxWait);
+    this.waiting = this.interval * 60 * randomBetween(1 - SANTA.waitVariation, 1 + SANTA.waitVariation);
   }
 
   fly(dt) {
