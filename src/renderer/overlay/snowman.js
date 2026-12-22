@@ -137,14 +137,14 @@ function drawFace(context, radius) {
   context.fill();
 }
 
-// 맨 위 단에는 얼굴을, 바로 아래 단에는 팔과 단추를 그린다.
+// 맨 위 단에는 얼굴을, 바로 아래 단에는 팔을, 머리를 뺀 모든 단에는 단추를 그린다.
 // drawSphere(x, y, radius)는 눈덩이 한 개를 그리는 함수이다.
 export function drawSnowman(context, snowman, drawSphere) {
   const head = topTier(snowman);
-  const drawDetail = (tier, draw) => {
+  const drawDetail = (tier, draw, alpha = snowman.detail) => {
     const sphere = tier === 0 ? null : snowman.upper[tier - 1];
     context.save();
-    context.globalAlpha = snowman.detail;
+    context.globalAlpha = alpha;
     context.translate(snowman.x + (sphere?.shiftX ?? 0), tierY(snowman, tier) + (sphere?.shiftY ?? 0));
     draw(context, tierRadius(snowman, tier));
     context.restore();
@@ -155,6 +155,8 @@ export function drawSnowman(context, snowman, drawSphere) {
   for (const { radius, offsetY, shiftX, shiftY } of snowman.upper) {
     drawSphere(snowman.x + shiftX, snowman.y + offsetY + shiftY, radius);
   }
+  // 새로 쌓은 단의 단추만 서서히 나타나고, 그 아래 단의 단추는 그대로 유지한다.
+  for (let tier = 0; tier < head - 1; tier++) drawDetail(tier, drawButtons, 1);
   drawDetail(head - 1, drawButtons);
   drawDetail(head, drawFace);
 }
