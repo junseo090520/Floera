@@ -1,16 +1,14 @@
 // 트레이 메뉴: 창 없이도 언제든 효과를 끄거나 앱을 종료할 수 있게 한다.
-const { Menu, Tray, nativeImage } = require('electron');
+const { Menu, Tray } = require('electron');
 const path = require('node:path');
-
-const TRAY_ICON_SIZE = 32;
 
 let tray = null;
 let handlers = null;
 
 function create(menuHandlers) {
   handlers = menuHandlers;
-  const icon = nativeImage.createFromPath(path.join(__dirname, '../assets/icon.png'));
-  tray = new Tray(icon.resize({ width: TRAY_ICON_SIZE, height: TRAY_ICON_SIZE, quality: 'best' }));
+  // .ico에는 크기별 그림이 들어 있어 Windows가 화면 배율에 맞는 것을 고른다.
+  tray = new Tray(path.join(__dirname, '../assets/icon.ico'));
   tray.setToolTip('Floera');
   tray.on('click', handlers.onOpenSettings);
 }
