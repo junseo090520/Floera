@@ -128,6 +128,8 @@ export const SNOWMAN = {
   rollOffSpeed: 130,
   crushSlowdown: 0.4,
   neckRatio: 0.68,
+  // 장신구를 이 배율의 반지름 안에 놓으면 입혀진다.
+  dressReach: 1.3,
   settleRate: 11,
   detailDuration: 0.6,
   slideFriction: 6,
@@ -212,11 +214,45 @@ export const SNOWMAN_LOOK = {
   noseColor: '#f58a3c',
   armColor: '#7a5540',
   cheekColor: 'rgba(255, 138, 150, 0.5)',
-  knitColor: '#dd5a5f',
-  knitShadeColor: '#c2484f',
-  knitLightColor: '#fbe9dd',
-  pomColor: '#fffaf5',
-  pomShadeColor: '#eed9cd',
   blinkInterval: 4.3,
   blinkDuration: 0.22,
+};
+
+export const SANTA = {
+  // 산타가 오는 간격(초). 바탕화면이 보이는 동안에만 시간이 흐른다.
+  minFirstWait: 40,
+  maxFirstWait: 90,
+  minWait: 150,
+  maxWait: 330,
+  retryWait: 30,
+  // 하늘이 이보다 좁으면 오지 않는다.
+  minClearance: 280,
+  minAltitude: 62,
+  speed: 135,
+  scale: 1.1,
+  length: 220,
+  bob: 9,
+  maxTilt: 0.05,
+  sparklesPerSecond: 26,
+  sparkleColor: '#ffe9a8',
+};
+
+export const GIFT = {
+  size: 34,
+  itemSize: 24,
+  grabRadius: 24,
+  clickTolerance: 5,
+  maxCount: 8,
+  descentSpeed: 48,
+  windFactor: 0.35,
+  maxSwing: 0.13,
+  swingPivot: 75,
+  foldSeconds: 2.2,
+  gravity: 900,
+  popSpeed: 330,
+  lidSeconds: 0.7,
+  emptyBoxSeconds: 3,
+  fadeSeconds: 0.8,
+  wiggleInterval: 4,
+  confettiColors: ['#ffd76a', '#f27d7d', '#7db8f0', '#8fd6a4', '#ffffff'],
 };

@@ -3,6 +3,8 @@ import { FRAME } from './config.js';
 import { Cursor } from './cursor.js';
 import { Fire } from './fire.js';
 import { Rain } from './rain.js';
+import { Gifts } from './santa/gifts.js';
+import { Santa } from './santa/santa.js';
 import { Snowballs } from './snowballs.js';
 import { Snowfall } from './snowfall.js';
 import { Surfaces } from './surfaces.js';
@@ -18,6 +20,9 @@ const snowfall = new Snowfall();
 const surfaces = new Surfaces(snowfall);
 const snowballs = new Snowballs(snowfall, surfaces);
 const fire = new Fire();
+const gifts = new Gifts(surfaces, snowballs);
+const santa = new Santa(gifts);
+snowballs.onUndress = (accessory, x, y) => gifts.addItem(accessory, x, y);
 
 let settings = null;
 let renderMode = 'paused';
@@ -31,7 +36,7 @@ function resize() {
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  for (const layer of [snowfall, rain, snowballs]) layer.resize(width, height);
+  for (const layer of [snowfall, rain, snowballs, gifts, santa]) layer.resize(width, height);
   surfaces.resize(width, height, ratio);
 }
 
@@ -47,13 +52,17 @@ function update(dt, now) {
   rain.update(dt, scene);
   surfaces.update(dt, scene);
   snowballs.update(dt, scene);
+  santa.update(dt, scene);
+  gifts.update(dt, scene);
 }
 
 function draw() {
   context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  santa.draw(context);
   if (!snowfall.isEmpty) snowfall.draw(context, settings);
   if (!surfaces.isEmpty) surfaces.draw(context);
   snowballs.draw(context);
+  if (!gifts.isEmpty) gifts.draw(context);
   if (!rain.isEmpty) rain.draw(context, settings, wind.speed);
   if (!fire.isEmpty) fire.draw(context);
 }
@@ -80,9 +89,12 @@ function updateLoop() {
   }
 }
 
-// 잡을 수 있는 눈이나 눈에 덮인 아이콘 위에 커서가 있을 때만 창이 클릭을 받도록 요청한다.
+// 선물, 잡을 수 있는 눈, 눈에 덮인 아이콘 위에 커서가 있을 때만 창이 클릭을 받도록 요청한다.
 function updateInteractive() {
-  const next = snowballs.held !== null || (cursor.present && snowballs.capturesPointer(cursor.x, cursor.y));
+  const isOverGift = cursor.present && gifts.findAt(cursor.x, cursor.y) !== null;
+  const next = gifts.held !== null || snowballs.held !== null || isOverGift
+    || (cursor.present && snowballs.capturesPointer(cursor.x, cursor.y));
+  canvas.style.cursor = isOverGift ? 'pointer' : 'default';
   if (next === interactive) return;
   interactive = next;
   window.floera.setInteractive(interactive);
@@ -91,11 +103,17 @@ function updateInteractive() {
 canvas.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
   canvas.setPointerCapture(event.pointerId);
-  snowballs.press(event.clientX, event.clientY);
+  if (!gifts.press(event.clientX, event.clientY)) snowballs.press(event.clientX, event.clientY);
 });
-canvas.addEventListener('pointermove', (event) => snowballs.drag(event.clientX, event.clientY));
+canvas.addEventListener('pointermove', (event) => {
+  gifts.drag(event.clientX, event.clientY);
+  snowballs.drag(event.clientX, event.clientY);
+});
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  canvas.addEventListener(type, () => snowballs.release());
+  canvas.addEventListener(type, () => {
+    gifts.release();
+    snowballs.release();
+  });
 }
 window.addEventListener('contextmenu', (event) => event.preventDefault());
 window.addEventListener('resize', resize);

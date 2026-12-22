@@ -128,8 +128,8 @@ export class ScenePreview {
     const fitted = (ground * SCENE.snowmanRoom) / (tiers * 1.35);
     const radius = Math.max(SCENE.minSnowmanRadius, Math.min(SCENE.maxSnowmanRadius, fitted));
     const radiusAt = (tier) => radius * (1 - (0.4 * tier) / (tiers - 1));
-    const snowman = { x, y: ground - radius * 0.85, radius, upper: [], angle: 0, detail: 1 };
-    for (let tier = 1; tier < tiers; tier++) stack({ x, y: 0, radius: radiusAt(tier), upper: [] }, snowman);
+    const snowman = { x, y: ground - radius * 0.85, radius, upper: [], wear: {}, angle: 0, detail: 1 };
+    for (let tier = 1; tier < tiers; tier++) stack({ x, y: 0, radius: radiusAt(tier), upper: [], wear: {} }, snowman);
     for (const sphere of snowman.upper) Object.assign(sphere, { shiftX: 0, shiftY: 0 });
     snowman.detail = 1;
     this.snowballs.balls = [snowman];

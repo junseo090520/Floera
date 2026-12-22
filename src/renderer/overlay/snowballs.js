@@ -1,3 +1,4 @@
+import { getSlot } from './accessories.js';
 import { BALL, FIRE, FLOOR, SNOWMAN } from './config.js';
 import { clamp, randomBetween } from './random.js';
 import {
@@ -55,6 +56,8 @@ export class Snowballs {
     this.surfaces = surfaces;
     this.balls = [];
     this.held = null;
+    // 눈사람이 부서지거나 장신구를 바꿔 입을 때 벗겨진 장신구를 받는 함수
+    this.onUndress = () => {};
     this.gathering = false;
     // 불을 들고 있는 동안에는 눈을 잡을 수 없다.
     this.isFireOn = false;
@@ -105,7 +108,7 @@ export class Snowballs {
     this.heldGround = this.held?.grounded ? this.groundFor(this.held) : null;
     this.gathering = this.held === null && this.isSnowPile(x, y);
     if (this.gathering) {
-      this.held = { x, y, vx: 0, vy: 0, radius: 1, upper: [], angle: 0, grounded: false };
+      this.held = { x, y, vx: 0, vy: 0, radius: 1, upper: [], wear: {}, angle: 0, grounded: false };
       this.balls.push(this.held);
       if (this.balls.length > BALL.maxCount) this.crumble(this.balls.find((ball) => ball !== this.held && !isSnowman(ball)) ?? this.balls[0]);
     }
@@ -138,8 +141,44 @@ export class Snowballs {
     }
   }
 
-  crumble(ball) {
+  // 눈사람을 꾸밀 수 있을 만큼 가까운 눈사람을 찾는다.
+  snowmanAt(x, y) {
+    return this.balls.findLast((ball) => {
+      if (!isSnowman(ball)) return false;
+      for (let tier = 0; tier <= topTier(ball); tier++) {
+        const reach = tierRadius(ball, tier) * SNOWMAN.dressReach;
+        if (Math.hypot(ball.x - x, tierY(ball, tier) - y) <= reach) return true;
+      }
+      return false;
+    }) ?? null;
+  }
+
+  // 같은 자리에 이미 착용한 장신구가 있으면 벗겨서 내려놓는다.
+  dress(snowman, accessory) {
+    const slot = getSlot(accessory);
+    this.undress(snowman, slot);
+    snowman.wear[slot] = accessory;
+  }
+
+  undress(ball, slot) {
+    const accessory = ball.wear[slot];
+    if (!accessory) return;
+    delete ball.wear[slot];
+    const head = topTier(ball);
+    this.onUndress(accessory, ball.x, tierY(ball, head) - tierRadius(ball, head));
+  }
+
+  undressAll(ball) {
+    for (const slot of Object.keys(ball.wear)) this.undress(ball, slot);
+  }
+
+  remove(ball) {
+    this.undressAll(ball);
     this.balls.splice(this.balls.indexOf(ball), 1);
+  }
+
+  crumble(ball) {
+    this.remove(ball);
     if (ball === this.held) this.held = null;
     for (const { offsetY, radius } of ball.upper) {
       this.snowfall.burst(ball.x, ball.y + offsetY, Math.round(radius), 110, { vx: ball.vx * 0.25 });
@@ -164,6 +203,8 @@ export class Snowballs {
       if (ball === this.held) this.followPointer(ball, dt);
       else this.moveFreely(ball, dt, cursor);
       if (isSnowman(ball)) settle(ball, dt);
+      // 녹거나 부서져 눈덩이 하나만 남으면 장신구가 떨어진다.
+      else this.undressAll(ball);
       if (this.isPressedToTop(ball)) {
         this.crumble(ball);
         continue;
@@ -172,7 +213,7 @@ export class Snowballs {
         const previousRadius = ball.radius;
         ball.radius -= BALL.rainShrinkPerSecond * dt;
         resizeUpper(ball, ball.radius / previousRadius);
-        if (ball.radius < BALL.minRadius * 0.6) this.balls.splice(index, 1);
+        if (ball.radius < BALL.minRadius * 0.6) this.remove(ball);
       }
     }
     this.resolveCollisions();
@@ -300,6 +341,8 @@ export class Snowballs {
 
   combine(upper, lower) {
     stack(upper, lower);
+    // 올린 눈사람의 장신구를 그대로 이어 입고, 겹치는 자리의 장신구는 떨어진다.
+    for (const accessory of Object.values(upper.wear)) this.dress(lower, accessory);
     this.balls.splice(this.balls.indexOf(upper), 1);
     if (lower === this.held) this.release();
     this.snowfall.burst(upper.x, upper.y + upper.radius, 10, 70);
@@ -316,7 +359,7 @@ export class Snowballs {
         if (Math.hypot(ball.x - x, tierY(ball, tier) - y) > radius + FIRE.radius * FIRE.flakeMeltRatio) continue;
         melted += 2 * Math.PI * radius * amount;
         if (!shrinkTier(ball, tier, amount)) {
-          this.balls.splice(index, 1);
+          this.remove(ball);
           break;
         }
       }

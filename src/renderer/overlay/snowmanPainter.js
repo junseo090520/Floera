@@ -1,3 +1,4 @@
+import { drawWorn, getSlot } from './accessories.js';
 import { SNOWMAN_LOOK as LOOK } from './config.js';
 import { tierRadius, tierY, topTier } from './snowman.js';
 
@@ -9,26 +10,19 @@ function fillEllipse(context, x, y, radiusX, radiusY, angle = 0) {
   context.fill();
 }
 
-// 끝에 벙어리장갑을 낀 나뭇가지 팔. side는 왼쪽 -1, 오른쪽 1이다.
+// 나뭇가지 팔. side는 왼쪽 -1, 오른쪽 1이다.
 function drawArm(context, radius, side) {
   context.strokeStyle = LOOK.armColor;
   context.lineWidth = Math.max(1.2, radius * 0.075);
   context.lineCap = 'round';
   context.beginPath();
   context.moveTo(side * radius * 0.84, -radius * 0.22);
-  context.quadraticCurveTo(side * radius * 1.16, -radius * 0.3, side * radius * 1.36, -radius * 0.62);
+  context.quadraticCurveTo(side * radius * 1.16, -radius * 0.3, side * radius * 1.38, -radius * 0.68);
+  for (const [x, y] of [[1.24, -0.86], [1.46, -0.92], [1.62, -0.76]]) {
+    context.moveTo(side * radius * 1.38, -radius * 0.68);
+    context.lineTo(side * radius * x, radius * y);
+  }
   context.stroke();
-  context.save();
-  context.translate(side * radius * 1.42, -radius * 0.76);
-  context.rotate(side * 0.5);
-  context.fillStyle = LOOK.knitColor;
-  fillEllipse(context, -side * radius * 0.15, radius * 0.01, radius * 0.09, radius * 0.13, -side * 0.6);
-  fillEllipse(context, 0, -radius * 0.03, radius * 0.16, radius * 0.2);
-  context.fillStyle = LOOK.knitLightColor;
-  context.beginPath();
-  context.roundRect(-radius * 0.14, radius * 0.1, radius * 0.28, radius * 0.1, radius * 0.05);
-  context.fill();
-  context.restore();
 }
 
 function drawArms(context, radius) {
@@ -44,72 +38,6 @@ function drawButtons(context, radius) {
     context.fillStyle = 'rgba(255, 255, 255, 0.55)';
     fillEllipse(context, -size * 0.3, radius * y - size * 0.35, size * 0.28, size * 0.28);
   }
-}
-
-// 머리와 몸통 사이를 감싸는 목도리. 한쪽 끝이 앞으로 늘어진다.
-function drawScarf(context, radius) {
-  const wrap = () => {
-    context.beginPath();
-    context.moveTo(-radius * 0.78, radius * 0.56);
-    context.quadraticCurveTo(0, radius * 1.02, radius * 0.78, radius * 0.56);
-    context.quadraticCurveTo(radius * 0.96, radius * 0.72, radius * 0.8, radius * 0.86);
-    context.quadraticCurveTo(0, radius * 1.34, -radius * 0.8, radius * 0.86);
-    context.quadraticCurveTo(-radius * 0.96, radius * 0.72, -radius * 0.78, radius * 0.56);
-    context.closePath();
-  };
-  context.save();
-  context.translate(radius * 0.42, radius * 0.96);
-  context.rotate(-0.16);
-  context.fillStyle = LOOK.knitShadeColor;
-  context.beginPath();
-  context.roundRect(-radius * 0.15, 0, radius * 0.32, radius * 0.66, radius * 0.07);
-  context.fill();
-  context.fillStyle = LOOK.knitLightColor;
-  context.fillRect(-radius * 0.15, radius * 0.38, radius * 0.32, radius * 0.1);
-  context.restore();
-  context.fillStyle = LOOK.knitColor;
-  wrap();
-  context.fill();
-  context.save();
-  wrap();
-  context.clip();
-  context.strokeStyle = LOOK.knitLightColor;
-  context.lineWidth = radius * 0.09;
-  context.beginPath();
-  for (const x of [-0.56, -0.2, 0.16, 0.52]) {
-    context.moveTo(radius * (x + 0.06), radius * 0.5);
-    context.lineTo(radius * (x - 0.06), radius * 1.3);
-  }
-  context.stroke();
-  context.restore();
-}
-
-// 방울 달린 털모자. 살짝 기울여 씌운다.
-function drawHat(context, radius) {
-  context.save();
-  context.rotate(-0.14);
-  context.fillStyle = LOOK.knitColor;
-  context.beginPath();
-  context.moveTo(-radius * 0.74, -radius * 0.6);
-  context.bezierCurveTo(-radius * 0.7, -radius * 1.42, radius * 0.7, -radius * 1.42, radius * 0.74, -radius * 0.6);
-  context.closePath();
-  context.fill();
-  context.fillStyle = LOOK.knitShadeColor;
-  context.beginPath();
-  context.moveTo(radius * 0.3, -radius * 0.6);
-  context.bezierCurveTo(radius * 0.42, -radius * 0.95, radius * 0.3, -radius * 1.16, radius * 0.16, -radius * 1.2);
-  context.bezierCurveTo(radius * 0.52, -radius * 1.14, radius * 0.72, -radius * 0.9, radius * 0.74, -radius * 0.6);
-  context.closePath();
-  context.fill();
-  context.fillStyle = LOOK.knitLightColor;
-  context.beginPath();
-  context.roundRect(-radius * 0.84, -radius * 0.76, radius * 1.68, radius * 0.27, radius * 0.13);
-  context.fill();
-  context.fillStyle = LOOK.pomColor;
-  fillEllipse(context, 0, -radius * 1.27, radius * 0.22, radius * 0.21);
-  context.fillStyle = LOOK.pomShadeColor;
-  fillEllipse(context, radius * 0.06, -radius * 1.21, radius * 0.13, radius * 0.11);
-  context.restore();
 }
 
 function drawEye(context, radius, side, openness) {
@@ -159,7 +87,8 @@ function getEyeOpenness(snowman) {
   return time < LOOK.blinkDuration ? Math.abs(1 - (2 * time) / LOOK.blinkDuration) : 1;
 }
 
-// 맨 위 단에는 얼굴, 모자, 목도리를, 바로 아래 단에는 팔을, 머리를 뺀 모든 단에는 단추를 그린다.
+// 맨 위 단에는 얼굴을, 바로 아래 단에는 팔을, 머리를 뺀 모든 단에는 단추를 그린다.
+// 착용한 장신구(wear)와, 끌고 와서 미리 대 보는 장신구(tryOn)를 함께 그린다.
 // drawSphere(x, y, radius)는 눈덩이 한 개를 그리는 함수이다.
 export function drawSnowman(context, snowman, drawSphere) {
   const head = topTier(snowman);
@@ -172,6 +101,8 @@ export function drawSnowman(context, snowman, drawSphere) {
     context.restore();
   };
 
+  const wear = { ...snowman.wear };
+  if (snowman.tryOn) wear[getSlot(snowman.tryOn)] = snowman.tryOn;
   drawDetail(head - 1, drawArms);
   drawSphere(snowman.x, snowman.y, snowman.radius);
   for (const { radius, offsetY, shiftX, shiftY } of snowman.upper) {
@@ -182,8 +113,9 @@ export function drawSnowman(context, snowman, drawSphere) {
   drawDetail(head - 1, drawButtons);
   const openness = getEyeOpenness(snowman);
   drawDetail(head, (target, radius) => {
-    drawScarf(target, radius);
+    drawWorn(target, wear.neck, radius);
     drawFace(target, radius, openness);
-    drawHat(target, radius);
+    drawWorn(target, wear.head, radius);
   });
+  drawDetail(head - 1, (target, radius) => drawWorn(target, wear.hands, radius));
 }
