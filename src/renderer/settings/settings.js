@@ -9,7 +9,7 @@ function showSettings(settings) {
   for (const slider of sliders) {
     const input = slider.querySelector('input');
     input.value = settings[input.name];
-    slider.querySelector('output').textContent = `${settings[input.name]}%`;
+    slider.querySelector('output').textContent = `${settings[input.name]}${slider.dataset.unit ?? '%'}`;
     slider.hidden = Boolean(slider.dataset.weather) && slider.dataset.weather !== settings.weather;
   }
 }

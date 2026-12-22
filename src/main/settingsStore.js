@@ -5,13 +5,14 @@ const path = require('node:path');
 
 const WEATHER_TYPES = ['snow', 'rain'];
 
-// 단위: 모두 퍼센트(%)
+// 단위: 눈사람의 단수를 제외하면 모두 퍼센트(%)
 const RANGES = {
   snowIntensity: { min: 5, max: 100 },
   rainIntensity: { min: 5, max: 100 },
   particleSize: { min: 50, max: 200 },
   fallSpeed: { min: 50, max: 200 },
   windStrength: { min: 0, max: 100 },
+  maxSnowmanTiers: { min: 2, max: 10 },
 };
 
 const DEFAULTS = {
@@ -22,20 +23,21 @@ const DEFAULTS = {
   particleSize: 100,
   fallSpeed: 100,
   windStrength: 30,
+  maxSnowmanTiers: 5,
 };
 
 let settings = { ...DEFAULTS };
 
 const getFilePath = () => path.join(app.getPath('userData'), 'settings.json');
 
-// 알 수 없는 키와 잘못된 값은 버리고, 숫자는 허용 범위로 제한한다.
+// 알 수 없는 키와 잘못된 값은 버리고, 숫자는 허용 범위의 정수로 맞춘다.
 function sanitize(input) {
   const result = {};
   if (input === null || typeof input !== 'object') return result;
   if (typeof input.enabled === 'boolean') result.enabled = input.enabled;
   if (WEATHER_TYPES.includes(input.weather)) result.weather = input.weather;
   for (const [key, { min, max }] of Object.entries(RANGES)) {
-    if (Number.isFinite(input[key])) result[key] = Math.min(max, Math.max(min, input[key]));
+    if (Number.isFinite(input[key])) result[key] = Math.round(Math.min(max, Math.max(min, input[key])));
   }
   return result;
 }

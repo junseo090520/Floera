@@ -1,45 +1,56 @@
 import { SNOWMAN } from './config.js';
 
-// 눈사람은 머리(headRadius)가 있는 눈덩이다. x, y, radius는 몸통을 가리킨다.
-export const isSnowman = (ball) => ball.headRadius > 0;
+// 눈사람은 위에 다른 눈덩이(upper)가 쌓인 눈덩이다. x, y, radius는 맨 아래 몸통을 가리킨다.
+// 단 번호(tier)는 몸통이 0이고, upper[0]이 1단이다. offsetY는 몸통 중심에서 떨어진 거리이다.
+export const isSnowman = (ball) => ball.upper.length > 0;
+export const topTier = (ball) => ball.upper.length;
+export const tierY = (ball, tier) => (tier === 0 ? ball.y : ball.y + ball.upper[tier - 1].offsetY);
+export const tierRadius = (ball, tier) => (tier === 0 ? ball.radius : ball.upper[tier - 1].radius);
 
-export const headY = (ball) => ball.y - ball.radius - ball.headRadius * SNOWMAN.neckRatio;
-
-// 공중에 있는 눈덩이가 바닥에 놓인 눈덩이 위에 있는지 확인한다. 옆에서 닿은 경우는 제외한다.
-export function isAbove(upper, lower) {
-  if (isSnowman(upper) || isSnowman(lower) || upper.grounded || !lower.grounded) return false;
-  const distance = Math.hypot(lower.x - upper.x, lower.y - upper.y) || 1;
-  return (lower.y - upper.y) / distance > SNOWMAN.stackSteepness;
+// 공중에 있는 눈덩이가 바닥에 놓인 눈덩이나 눈사람의 꼭대기 위에 있는지 확인한다. 옆에서 닿은 경우는 제외한다.
+export function isAbove(ball, target) {
+  if (isSnowman(ball) || ball.grounded || !target.grounded) return false;
+  const height = tierY(target, topTier(target)) - ball.y;
+  const distance = Math.hypot(target.x - ball.x, height) || 1;
+  return height / distance > SNOWMAN.stackSteepness;
 }
 
-// 위 눈덩이가 클수록 아래 눈덩이가 버티지 못한다.
-export function getStackResult(upper, lower) {
-  const ratio = upper.radius / lower.radius;
+// 꼭대기 눈덩이보다 작거나 같으면 쌓이고, 클수록 꼭대기 눈덩이가 버티지 못한다.
+export function getStackResult(ball, target, maxTiers) {
+  const ratio = ball.radius / tierRadius(target, topTier(target));
   if (ratio >= SNOWMAN.crushRatio) return 'crush';
-  return ratio > SNOWMAN.maxStackRatio ? 'rollOff' : 'combine';
+  const isFull = topTier(target) + 1 >= maxTiers;
+  return ratio > SNOWMAN.maxStackRatio || isFull ? 'rollOff' : 'combine';
 }
 
-// 크기가 비슷하면 위쪽이 조금 더 클 수 있으므로 큰 쪽을 몸통으로 삼는다. 머리가 너무 크면 남는 눈을 몸통에 더한다.
-export function stack(upper, lower, maxRadius) {
-  const large = Math.max(upper.radius, lower.radius);
-  const small = Math.min(upper.radius, lower.radius);
-  const head = Math.min(small, large * SNOWMAN.maxHeadRatio);
-  const bottom = lower.y + lower.radius;
-  lower.radius = Math.min(maxRadius, Math.sqrt(large * large + small * small - head * head));
-  lower.headRadius = head;
-  lower.y = bottom - lower.radius;
-  lower.vx = 0;
-  lower.vy = 0;
-  // 머리가 놓인 위치에서 제자리로 부드럽게 내려앉는다.
-  lower.headShiftX = upper.x - lower.x;
-  lower.headShiftY = upper.y - headY(lower);
-  lower.detail = 0;
+export function stack(ball, target) {
+  const top = topTier(target);
+  const offsetY = tierY(target, top) - target.y - tierRadius(target, top) - ball.radius * SNOWMAN.neckRatio;
+  // 놓인 위치에서 제자리로 부드럽게 내려앉도록 차이(shift)를 기억해 두고 줄여 나간다.
+  target.upper.push({
+    radius: ball.radius,
+    offsetY,
+    shiftX: ball.x - target.x,
+    shiftY: ball.y - (target.y + offsetY),
+  });
+  target.vx = 0;
+  target.vy = 0;
+  target.detail = 0;
 }
 
-export function settleHead(snowman, dt) {
+export function resizeUpper(snowman, ratio) {
+  for (const sphere of snowman.upper) {
+    sphere.radius *= ratio;
+    sphere.offsetY *= ratio;
+  }
+}
+
+export function settle(snowman, dt) {
   const remaining = Math.exp(-SNOWMAN.settleRate * dt);
-  snowman.headShiftX *= remaining;
-  snowman.headShiftY *= remaining;
+  for (const sphere of snowman.upper) {
+    sphere.shiftX *= remaining;
+    sphere.shiftY *= remaining;
+  }
   snowman.detail = Math.min(1, snowman.detail + dt / SNOWMAN.detailDuration);
 }
 
@@ -64,40 +75,51 @@ function drawArm(context, radius, side) {
   context.stroke();
 }
 
-// drawSphere(x, y, radius)는 눈덩이 한 개를 그리는 함수이다.
-export function drawSnowman(context, snowman, drawSphere) {
-  const { x, y, radius, headRadius, detail } = snowman;
-  const headX = x + snowman.headShiftX;
-  const headCenterY = headY(snowman) + snowman.headShiftY;
-
-  context.save();
-  context.globalAlpha = detail;
-  context.translate(x, y);
+function drawArms(context, radius) {
   context.lineCap = 'round';
   context.lineWidth = Math.max(1.2, radius * 0.07);
   context.strokeStyle = SNOWMAN.armColor;
   drawArm(context, radius, -1);
   drawArm(context, radius, 1);
-  context.restore();
+}
 
-  drawSphere(x, y, radius);
-  drawSphere(headX, headCenterY, headRadius);
-
-  context.save();
-  context.globalAlpha = detail;
+function drawButtons(context, radius) {
   context.fillStyle = SNOWMAN.coalColor;
-  context.translate(x, y);
   drawDots(context, [[0, -radius * 0.45], [0, -radius * 0.08], [0, radius * 0.29]], Math.max(0.9, radius * 0.07));
-  context.translate(headX - x, headCenterY - y);
-  drawDots(context, [[-headRadius * 0.34, -headRadius * 0.22], [headRadius * 0.34, -headRadius * 0.22]], Math.max(0.9, headRadius * 0.1));
-  const smile = [-0.44, -0.23, 0, 0.23, 0.44].map((offset) => [headRadius * offset, headRadius * (0.56 - offset * offset * 0.9)]);
-  drawDots(context, smile, Math.max(0.6, headRadius * 0.055));
+}
+
+function drawFace(context, radius) {
+  context.fillStyle = SNOWMAN.coalColor;
+  drawDots(context, [[-radius * 0.34, -radius * 0.22], [radius * 0.34, -radius * 0.22]], Math.max(0.9, radius * 0.1));
+  const smile = [-0.44, -0.23, 0, 0.23, 0.44].map((offset) => [radius * offset, radius * (0.56 - offset * offset * 0.9)]);
+  drawDots(context, smile, Math.max(0.6, radius * 0.055));
   context.fillStyle = SNOWMAN.noseColor;
   context.beginPath();
-  context.moveTo(0, -headRadius * 0.08);
-  context.lineTo(headRadius * 0.62, headRadius * 0.12);
-  context.lineTo(0, headRadius * 0.17);
+  context.moveTo(0, -radius * 0.08);
+  context.lineTo(radius * 0.62, radius * 0.12);
+  context.lineTo(0, radius * 0.17);
   context.closePath();
   context.fill();
-  context.restore();
+}
+
+// 맨 위 단에는 얼굴을, 바로 아래 단에는 팔과 단추를 그린다.
+// drawSphere(x, y, radius)는 눈덩이 한 개를 그리는 함수이다.
+export function drawSnowman(context, snowman, drawSphere) {
+  const head = topTier(snowman);
+  const drawDetail = (tier, draw) => {
+    const sphere = tier === 0 ? null : snowman.upper[tier - 1];
+    context.save();
+    context.globalAlpha = snowman.detail;
+    context.translate(snowman.x + (sphere?.shiftX ?? 0), tierY(snowman, tier) + (sphere?.shiftY ?? 0));
+    draw(context, tierRadius(snowman, tier));
+    context.restore();
+  };
+
+  drawDetail(head - 1, drawArms);
+  drawSphere(snowman.x, snowman.y, snowman.radius);
+  for (const { radius, offsetY, shiftX, shiftY } of snowman.upper) {
+    drawSphere(snowman.x + shiftX, snowman.y + offsetY + shiftY, radius);
+  }
+  drawDetail(head - 1, drawButtons);
+  drawDetail(head, drawFace);
 }

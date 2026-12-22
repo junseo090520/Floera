@@ -1,6 +1,8 @@
 import { BALL, FLOOR, SNOWMAN } from './config.js';
 import { clamp, randomBetween } from './random.js';
-import { drawSnowman, getStackResult, headY, isAbove, isSnowman, settleHead, stack } from './snowman.js';
+import {
+  drawSnowman, getStackResult, isAbove, isSnowman, resizeUpper, settle, stack, tierRadius, tierY, topTier,
+} from './snowman.js';
 
 const SPRITE_SIZE = 128;
 
@@ -43,7 +45,7 @@ function createShading() {
 
 const areaOf = (radius) => Math.PI * radius * radius;
 const radiusOf = (area) => Math.sqrt(area / Math.PI);
-const massOf = (ball) => areaOf(ball.radius) + areaOf(ball.headRadius);
+const massOf = (ball) => ball.upper.reduce((mass, { radius }) => mass + areaOf(radius), areaOf(ball.radius));
 
 // 눈덩이의 생성(눈 모으기), 드래그, 구르기, 충돌과 눈사람 합치기를 처리한다.
 export class Snowballs {
@@ -65,8 +67,12 @@ export class Snowballs {
   }
 
   ballAt(x, y) {
-    return this.balls.findLast((ball) => Math.hypot(ball.x - x, ball.y - y) <= ball.radius
-      || (isSnowman(ball) && Math.hypot(ball.x - x, headY(ball) - y) <= ball.headRadius)) ?? null;
+    return this.balls.findLast((ball) => {
+      for (let tier = 0; tier <= topTier(ball); tier++) {
+        if (Math.hypot(ball.x - x, tierY(ball, tier) - y) <= tierRadius(ball, tier)) return true;
+      }
+      return false;
+    }) ?? null;
   }
 
   isSnowPile(x, y) {
@@ -84,13 +90,13 @@ export class Snowballs {
     this.pointer.x = x;
     this.pointer.y = y;
     this.held = this.ballAt(x, y);
-    // 눈사람은 머리를 잡아도 몸통이 커서로 튀지 않도록 잡은 위치를 유지한다.
+    // 눈사람은 어느 단을 잡아도 몸통이 커서로 튀지 않도록 잡은 위치를 유지한다.
     const keepsOffset = this.held !== null && isSnowman(this.held);
     this.grabOffset.x = keepsOffset ? this.held.x - x : 0;
     this.grabOffset.y = keepsOffset ? this.held.y - y : 0;
     this.gathering = this.held === null && this.isSnowPile(x, y);
     if (this.gathering) {
-      this.held = { x, y, vx: 0, vy: 0, radius: 1, headRadius: 0, angle: 0, grounded: false };
+      this.held = { x, y, vx: 0, vy: 0, radius: 1, upper: [], angle: 0, grounded: false };
       this.balls.push(this.held);
       if (this.balls.length > BALL.maxCount) this.crumble(this.balls.find((ball) => ball !== this.held && !isSnowman(ball)) ?? this.balls[0]);
     }
@@ -123,7 +129,9 @@ export class Snowballs {
   crumble(ball) {
     this.balls.splice(this.balls.indexOf(ball), 1);
     if (ball === this.held) this.held = null;
-    if (isSnowman(ball)) this.snowfall.burst(ball.x, headY(ball), Math.round(ball.headRadius), 110, ball.vx * 0.25);
+    for (const { offsetY, radius } of ball.upper) {
+      this.snowfall.burst(ball.x, ball.y + offsetY, Math.round(radius), 110, ball.vx * 0.25);
+    }
     const count = Math.min(70, Math.round(ball.radius * 2));
     for (let index = 0; index < count; index++) {
       const angle = randomBetween(0, Math.PI * 2);
@@ -134,16 +142,17 @@ export class Snowballs {
     if (ball.y + ball.radius * 2 > floor.topAt(ball.x)) floor.deposit(ball.x, massOf(ball) * 0.6, ball.radius * 1.6);
   }
 
-  update(dt, { cursor, raining }) {
+  update(dt, { settings, cursor, raining }) {
+    this.maxTiers = settings.maxSnowmanTiers;
     for (let index = this.balls.length - 1; index >= 0; index--) {
       const ball = this.balls[index];
       if (ball === this.held) this.followPointer(ball, dt);
       else this.moveFreely(ball, dt, cursor);
-      if (isSnowman(ball)) settleHead(ball, dt);
+      if (isSnowman(ball)) settle(ball, dt);
       if (raining && ball !== this.held) {
         const previousRadius = ball.radius;
         ball.radius -= BALL.rainShrinkPerSecond * dt;
-        ball.headRadius *= ball.radius / previousRadius;
+        resizeUpper(ball, ball.radius / previousRadius);
         if (ball.radius < BALL.minRadius * 0.6) this.balls.splice(index, 1);
       }
     }
@@ -231,7 +240,7 @@ export class Snowballs {
         if (!isAbove(upper, lower)) {
           this.collide(a, b);
         } else if (upper !== this.held && this.isTouching(upper, lower)) {
-          const result = getStackResult(upper, lower);
+          const result = getStackResult(upper, lower, this.maxTiers);
           if (result === 'rollOff') {
             this.rollOff(upper, lower);
             continue;
@@ -244,36 +253,44 @@ export class Snowballs {
     }
   }
 
-  isTouching(a, b) {
-    return Math.hypot(b.x - a.x, b.y - a.y) < a.radius + b.radius;
+  isTouching(ball, target) {
+    const top = topTier(target);
+    return Math.hypot(target.x - ball.x, tierY(target, top) - ball.y) < ball.radius + tierRadius(target, top);
   }
 
   combine(upper, lower) {
-    stack(upper, lower, BALL.maxRadius);
+    stack(upper, lower);
     this.balls.splice(this.balls.indexOf(upper), 1);
     if (lower === this.held) this.release();
-    this.snowfall.burst(lower.x, lower.y - lower.radius, 10, 70);
+    this.snowfall.burst(upper.x, upper.y + upper.radius, 10, 70);
   }
 
-  // 아래 눈덩이가 무게를 이기지 못하고 부서진다.
+  // 바로 아래 눈덩이가 무게를 이기지 못하고 부서진다. 눈사람은 꼭대기 단만 부서진다.
   crush(upper, lower) {
     upper.vy *= SNOWMAN.crushSlowdown;
-    this.crumble(lower);
+    if (!isSnowman(lower)) {
+      this.crumble(lower);
+      return;
+    }
+    const { offsetY, radius } = lower.upper.pop();
+    this.snowfall.burst(lower.x, lower.y + offsetY, Math.round(radius * 2), 110);
   }
 
   // 위 눈덩이가 아래 눈덩이의 표면을 타고 치우친 쪽으로 굴러떨어진다.
   rollOff(upper, lower) {
-    const reach = upper.radius + lower.radius;
+    const top = topTier(lower);
+    const lowerY = tierY(lower, top);
+    const reach = upper.radius + tierRadius(lower, top);
     let direction = Math.sign(upper.x - lower.x) || (Math.random() < 0.5 ? -1 : 1);
     const landingX = lower.x + direction * reach;
     if (landingX < upper.radius || landingX > this.width - upper.radius) direction = -direction;
     if (upper.vx * direction < SNOWMAN.rollOffSpeed) upper.vx = direction * SNOWMAN.rollOffSpeed;
 
-    const distance = Math.hypot(upper.x - lower.x, upper.y - lower.y) || 1;
+    const distance = Math.hypot(upper.x - lower.x, upper.y - lowerY) || 1;
     const normalX = (upper.x - lower.x) / distance;
-    const normalY = (upper.y - lower.y) / distance;
+    const normalY = (upper.y - lowerY) / distance;
     upper.x = lower.x + normalX * reach;
-    upper.y = lower.y + normalY * reach;
+    upper.y = lowerY + normalY * reach;
     const approach = upper.vx * normalX + upper.vy * normalY;
     if (approach < 0) {
       upper.vx -= normalX * approach;
@@ -281,12 +298,13 @@ export class Snowballs {
     }
   }
 
-  // 눈사람은 몸통과 머리가 각각 다른 눈덩이를 밀어낸다.
+  // 눈사람은 모든 단이 각각 다른 눈덩이를 밀어낸다.
   collide(a, b) {
-    this.separate(a, b, a.y, a.radius, b.y, b.radius);
-    if (isSnowman(a)) this.separate(a, b, headY(a), a.headRadius, b.y, b.radius);
-    if (isSnowman(b)) this.separate(a, b, a.y, a.radius, headY(b), b.headRadius);
-    if (isSnowman(a) && isSnowman(b)) this.separate(a, b, headY(a), a.headRadius, headY(b), b.headRadius);
+    for (let tierA = 0; tierA <= topTier(a); tierA++) {
+      for (let tierB = 0; tierB <= topTier(b); tierB++) {
+        this.separate(a, b, tierY(a, tierA), tierRadius(a, tierA), tierY(b, tierB), tierRadius(b, tierB));
+      }
+    }
   }
 
   separate(a, b, aY, aRadius, bY, bRadius) {
