@@ -87,9 +87,15 @@ export class Surfaces {
     }
   }
 
-  meltAround(x, y, dt) {
-    let melted = this.floor.meltAround(x, y, FIRE.radius, FIRE.snowMeltSpeed, dt);
+  // 쌓인 눈을 원 모양으로 녹이고, 녹은 면적을 반환한다.
+  carveFloor(x, y, radius) {
+    const melted = this.floor.carve(x, y, radius);
     if (melted > 0) this.disturbedFor = 0;
+    return melted;
+  }
+
+  meltIcons(x, y, dt) {
+    let melted = 0;
     for (const icon of this.icons) melted += icon.meltAround(x, y, FIRE.radius, FIRE.iconMeltSpeed, dt);
     return melted;
   }

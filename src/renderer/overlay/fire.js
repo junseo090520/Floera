@@ -1,5 +1,5 @@
 import { FIRE } from './config.js';
-import { randomBetween } from './random.js';
+import { clamp, randomBetween } from './random.js';
 
 const SPRITE_SIZE = 64;
 
@@ -23,6 +23,7 @@ export class Fire {
     this.flames = [];
     this.steam = [];
     this.emission = 0;
+    this.burnRadius = FIRE.minBurnRadius;
     // 불꽃은 나이가 들수록 노란색에서 붉은색으로 변한다.
     this.flameSprites = [
       createGlow([[0, 'rgba(255, 246, 200, 0.9)'], [0.35, 'rgba(255, 210, 90, 0.6)'], [1, 'rgba(255, 160, 40, 0)']]),
@@ -34,16 +35,37 @@ export class Fire {
   }
 
   update(dt, { settings, cursor, surfaces, snowballs }) {
+    const wasActive = this.active;
+    const previousX = this.x;
+    const previousY = this.y;
     this.active = settings.fireEnabled && cursor.present;
     if (this.active) {
       this.x = cursor.x;
       this.y = cursor.y - FIRE.heatOffsetY;
+      const carved = wasActive
+        ? this.carvePath(previousX, previousY, surfaces, dt)
+        : surfaces.carveFloor(this.x, this.y, this.burnRadius);
       this.emit(dt, cursor);
-      const melted = surfaces.meltAround(this.x, this.y, dt) + snowballs.meltAround(this.x, this.y, dt);
+      const melted = carved + surfaces.meltIcons(this.x, this.y, dt) + snowballs.meltAround(this.x, this.y, dt);
       if (melted > 0 && Math.random() < FIRE.steamPerSecond * dt) this.addSteam();
     }
     this.age(this.flames, dt);
     this.age(this.steam, dt);
+  }
+
+  // 지나온 길을 따라 촘촘히 파내 빠르게 움직여도 둥근 굴이 이어지게 한다.
+  carvePath(fromX, fromY, surfaces, dt) {
+    const moved = Math.hypot(this.x - fromX, this.y - fromY);
+    const steps = Math.min(FIRE.maxCarveSteps, Math.max(1, Math.ceil(moved / (this.burnRadius * 0.3))));
+    let melted = 0;
+    for (let step = 1; step <= steps; step++) {
+      const progress = step / steps;
+      melted += surfaces.carveFloor(fromX + (this.x - fromX) * progress, fromY + (this.y - fromY) * progress, this.burnRadius);
+    }
+    const isInSnow = melted > 0 || surfaces.floor.isHollowAt(this.x, this.y);
+    const change = isInSnow ? FIRE.burnGrowth * dt - moved * FIRE.burnShrinkPerPixel : -FIRE.burnCoolDown * dt;
+    this.burnRadius = clamp(this.burnRadius + change, FIRE.minBurnRadius, FIRE.radius);
+    return melted;
   }
 
   // 빠르게 움직여도 불꽃이 끊어져 보이지 않도록 커서가 지나온 길을 따라 나눠서 만든다.

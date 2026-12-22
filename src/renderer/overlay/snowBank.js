@@ -11,8 +11,8 @@ export class SnowBank extends SnowSurface {
     super({ ...options, rounded: false });
     const phase = randomBetween(0, 6.28);
     this.cavities = Array.from(this.heights, () => []);
-    this.spans = new Uint16Array(this.heights.length);
-    // 자리마다 무너지는 빠르기를 다르게 해 천장이 고르지 않게 부스러진다.
+    this.weakness = new Float32Array(this.heights.length);
+    // 자리마다 무너지기 시작하는 때를 다르게 해 한꺼번에 똑같이 떨어지지 않게 한다.
     this.looseness = this.heights.map((_, index) => (
       1 + Math.sin(index / 5 + phase) * 0.28 + Math.sin(index / 2.1 + phase * 2) * 0.17
     ));
@@ -21,51 +21,49 @@ export class SnowBank extends SnowSurface {
     this.puffs = [];
   }
 
-  // 불 주변만 천천히 녹인다. 표면 가까이에서는 파이고, 눈 속에서는 빈 공간이 커진다.
-  meltAround(x, y, radius, speed, dt) {
+  // 불 주변을 원 모양으로 파낸다. 표면에 닿으면 움푹 파이고, 눈 속에서는 둥근 빈 공간이 된다.
+  carve(x, y, radius) {
     const fireHeight = this.baseY - y;
-    if (fireHeight < -radius) return 0;
     let melted = 0;
     for (let index = this.indexAt(x - radius); index <= this.indexAt(x + radius); index++) {
       const distance = Math.abs(this.x + index * this.columnWidth - x);
-      if (distance > radius) continue;
+      if (distance >= radius) continue;
       const reach = Math.sqrt(radius * radius - distance * distance);
       const low = Math.max(0, fireHeight - reach);
+      const high = fireHeight + reach;
       const height = this.heights[index];
-      if (height <= low) continue;
-      const step = speed * (0.3 + (0.7 * reach) / radius) * dt;
-      if (fireHeight >= height - CAVITY.surfaceMargin) {
-        const taken = Math.min(step, height - low);
-        this.heights[index] -= taken;
-        melted += taken;
+      if (height <= low || high <= 0) continue;
+      if (high >= height) {
+        melted += height - low;
+        this.heights[index] = low;
       } else {
-        melted += this.growCavity(index, Math.max(0, fireHeight), low, fireHeight + reach, step);
+        melted += this.hollow(index, low, high);
       }
     }
     return melted * this.columnWidth;
   }
 
-  growCavity(index, center, low, high, step) {
-    const cavities = this.cavities[index];
-    let melted = 0;
-    let found = false;
-    for (const cavity of cavities) {
-      if (cavity.low > high || cavity.high < low) continue;
-      found = true;
-      cavity.heat = CAVITY.heatSeconds;
-      const newLow = Math.min(cavity.low, Math.max(low, cavity.low - step));
-      const newHigh = Math.max(cavity.high, Math.min(high, cavity.high + step));
-      melted += cavity.low - newLow + newHigh - cavity.high;
-      cavity.low = newLow;
-      cavity.high = newHigh;
-    }
-    if (!found) {
-      cavities.push({ low: Math.max(0, center - step), high: center + step, velocity: 0, falling: false, heat: CAVITY.heatSeconds });
-      cavities.sort((a, b) => a.low - b.low);
-      this.hasCavities = true;
-      melted = step * 2;
-    }
-    return melted;
+  // 한 열에 빈 공간을 만들고, 겹치는 빈 공간과는 하나로 합친다.
+  hollow(index, low, high) {
+    const merged = { low, high, velocity: 0, heat: CAVITY.heatSeconds };
+    let alreadyEmpty = 0;
+    this.cavities[index] = this.cavities[index].filter((cavity) => {
+      if (cavity.low > high || cavity.high < low) return true;
+      alreadyEmpty += cavity.high - cavity.low;
+      merged.low = Math.min(merged.low, cavity.low);
+      merged.high = Math.max(merged.high, cavity.high);
+      merged.velocity = Math.max(merged.velocity, cavity.velocity);
+      return false;
+    });
+    this.cavities[index].push(merged);
+    this.cavities[index].sort((a, b) => a.low - b.low);
+    this.hasCavities = true;
+    return merged.high - merged.low - alreadyEmpty;
+  }
+
+  isHollowAt(x, y) {
+    const height = this.baseY - y;
+    return this.cavities[this.indexAt(x)].some(({ low, high }) => height >= low && height <= high);
   }
 
   update(dt) {
@@ -87,12 +85,16 @@ export class SnowBank extends SnowSurface {
     return this.hasCavities || this.debris.length > 0;
   }
 
-  // 빈 공간이 옆으로 몇 열이나 이어지는지 센다. 넓을수록 천장이 버티지 못한다.
+  // 빈 공간이 옆으로 이어진 구간에서 각 열의 위치를 구한다. 가운데일수록 천장이 잘 처진다. (0~1)
   measureSpans() {
     let start = 0;
     for (let index = 0; index <= this.cavities.length; index++) {
       if (index < this.cavities.length && this.cavities[index].length > 0) continue;
-      this.spans.fill(index - start, start, index);
+      const length = index - start;
+      const isSupported = length * this.columnWidth <= CAVITY.supportedSpan;
+      for (let inside = start; inside < index; inside++) {
+        this.weakness[inside] = isSupported ? 0 : Math.sin(((inside - start + 0.5) / length) * Math.PI);
+      }
       start = index + 1;
     }
   }
@@ -116,7 +118,6 @@ export class SnowBank extends SnowSurface {
 
   updateColumn(index, dt) {
     const cavities = this.cavities[index];
-    const isUnsupported = this.spans[index] * this.columnWidth > CAVITY.supportedSpan;
     for (let order = 0; order < cavities.length; order++) {
       const cavity = cavities[order];
       cavity.heat -= dt;
@@ -132,63 +133,58 @@ export class SnowBank extends SnowSurface {
         return;
       }
       const roof = (cavities[order + 1]?.low ?? this.heights[index]) - cavity.high;
-      if (cavity.falling || this.shouldCollapse(index, cavity, roof, isUnsupported)) {
-        if (this.dropRoof(index, order, dt)) order -= 1;
-      } else if (isUnsupported) {
-        this.crumble(index, cavity, roof, dt);
-      }
+      const distance = this.shouldCollapse(index, cavity, roof)
+        ? this.accelerate(cavity, dt)
+        : this.sag(index, cavity, dt);
+      if (this.lowerRoof(index, order, distance)) order -= 1;
     }
   }
 
-  shouldCollapse(index, cavity, roof, isUnsupported) {
-    const thickness = cavity.high - cavity.low;
-    if (thickness < CAVITY.minThickness) return cavity.heat <= 0;
-    const isCold = cavity.heat < -CAVITY.settleDelay * this.looseness[index];
-    if (isCold && (!isUnsupported || thickness < CAVITY.settleThickness)) return true;
-    if (!isUnsupported) return false;
-    const limit = CAVITY.roofThickness * this.looseness[index];
-    if (roof < limit) return true;
-    // 옆이 무너지면 얇은 천장은 함께 끌려 내려간다.
-    const isPulled = this.findOverlap(index - 1, cavity)?.falling || this.findOverlap(index + 1, cavity)?.falling;
-    return Boolean(isPulled) && roof < limit * CAVITY.pullRatio;
+  // 불이 떠났거나 천장이 얇아지면 위의 눈이 통째로 무너진다.
+  shouldCollapse(index, cavity, roof) {
+    if (cavity.velocity > 0 || cavity.heat < -CAVITY.collapseDelay * this.looseness[index]) return true;
+    return this.weakness[index] > 0 && roof < CAVITY.roofThickness * this.looseness[index];
   }
 
-  // 천장 전체가 중력으로 내려앉는다. 빈 공간이 다 메워졌으면 true를 반환한다.
-  dropRoof(index, order, dt) {
+  accelerate(cavity, dt) {
+    cavity.velocity += CAVITY.gravity * dt;
+    return cavity.velocity * dt;
+  }
+
+  // 불이 녹이는 동안에는 위의 눈이 빈 공간으로 천천히 꺼지면서 부스러기를 떨어뜨린다.
+  sag(index, cavity, dt) {
+    const openness = Math.min(1, (cavity.high - cavity.low) / CAVITY.fullSagThickness);
+    const distance = CAVITY.sagSpeed * this.weakness[index] * openness * dt;
+    if (this.debris.length < CAVITY.maxDebris && Math.random() < distance * CAVITY.debrisPerPixel) {
+      this.debris.push({
+        x: this.x + (index + randomBetween(-0.5, 0.5)) * this.columnWidth,
+        height: cavity.high,
+        velocity: randomBetween(0, 40),
+        radius: randomBetween(CAVITY.minDebrisRadius, CAVITY.maxDebrisRadius),
+      });
+    }
+    return distance;
+  }
+
+  // 바닥은 그대로 두고 천장과 그 위의 눈을 내린다. 빈 공간이 다 메워졌으면 true를 반환한다.
+  lowerRoof(index, order, requested) {
     const cavities = this.cavities[index];
     const cavity = cavities[order];
-    cavity.falling = true;
-    cavity.velocity += CAVITY.gravity * dt;
     const thickness = Math.max(0, cavity.high - cavity.low);
-    const distance = Math.min(thickness, cavity.velocity * dt);
+    const isClosing = requested > 0 && thickness - requested < CAVITY.minThickness && cavity.heat <= 0;
+    const distance = isClosing ? thickness : Math.min(thickness, requested);
     cavity.high -= distance;
     this.heights[index] -= distance;
     for (let upper = order + 1; upper < cavities.length; upper++) {
       cavities[upper].low -= distance;
       cavities[upper].high -= distance;
     }
-    if (thickness - distance > 0.05) return false;
+    if (cavity.high - cavity.low > 0.05) return false;
     if (cavity.velocity > CAVITY.puffSpeed && Math.random() < CAVITY.puffChance) {
       this.puffs.push({ x: this.x + index * this.columnWidth, y: this.baseY - this.heights[index] });
     }
     cavities.splice(order, 1);
     return true;
-  }
-
-  // 천장에서 떨어진 눈이 바닥에 쌓이면서 빈 공간이 점점 위로 올라간다.
-  crumble(index, cavity, roof, dt) {
-    const openness = Math.min(1, (cavity.high - cavity.low) / CAVITY.fullCrumbleThickness);
-    const amount = Math.min(roof, CAVITY.crumbleSpeed * this.looseness[index] * openness * dt);
-    cavity.low += amount;
-    cavity.high += amount;
-    if (this.debris.length < CAVITY.maxDebris && Math.random() < amount * CAVITY.debrisPerPixel) {
-      this.debris.push({
-        x: this.x + (index + randomBetween(-0.5, 0.5)) * this.columnWidth,
-        height: cavity.high,
-        velocity: 0,
-        radius: randomBetween(CAVITY.minDebrisRadius, CAVITY.maxDebrisRadius),
-      });
-    }
   }
 
   updateDebris(dt) {

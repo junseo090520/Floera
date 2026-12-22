@@ -161,11 +161,13 @@ export class SnowPainter {
     }
   }
 
+  // 끝은 둥글게 마감한다. 거의 메워진 틈은 선처럼 보이지 않도록 그리지 않는다.
   // 옆 열과 겹치는 빈 공간끼리 이어 매끈한 구멍을 만든다.
   traceCavities(context, bank) {
     const { cavities, columnWidth, x, baseY } = bank;
     for (let index = 0; index < cavities.length; index++) {
       for (const cavity of cavities[index]) {
+        if (cavity.high - cavity.low < PAINT.minVisibleCavity) continue;
         const left = x + index * columnWidth;
         const next = cavities[index + 1]?.filter((other) => cavity.low < other.high && other.low < cavity.high) ?? [];
         for (const other of next) {
@@ -175,13 +177,12 @@ export class SnowPainter {
           context.lineTo(left + columnWidth, baseY - other.low);
           context.closePath();
         }
-        const tip = baseY - (cavity.low + cavity.high) / 2;
         const isLeftEnd = !bank.findOverlap(index - 1, cavity);
         for (const direction of [isLeftEnd ? -1 : 0, next.length === 0 ? 1 : 0]) {
           if (direction === 0) continue;
           context.moveTo(left, baseY - cavity.low);
-          context.lineTo(left + direction * columnWidth, tip);
-          context.lineTo(left, baseY - cavity.high);
+          const end = left + direction * columnWidth;
+          context.bezierCurveTo(end, baseY - cavity.low, end, baseY - cavity.high, left, baseY - cavity.high);
           context.closePath();
         }
       }

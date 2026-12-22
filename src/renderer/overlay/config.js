@@ -152,7 +152,12 @@ export const FIRE = {
   minLife: 0.28,
   maxLife: 0.6,
   steamPerSecond: 22,
-  snowMeltSpeed: 24,
+  // 쌓인 눈을 파내는 원의 크기. 가만히 있으면 커지고, 움직이면 작아진다.
+  minBurnRadius: 13,
+  burnGrowth: 13,
+  burnShrinkPerPixel: 0.3,
+  burnCoolDown: 60,
+  maxCarveSteps: 24,
   iconMeltSpeed: 16,
   ballMeltSpeed: 16,
   minTierRadius: 4,
@@ -160,26 +165,22 @@ export const FIRE = {
 
 // 눈 속에 생긴 빈 공간과 무너짐
 export const CAVITY = {
-  // 불이 표면에서 이만큼보다 깊어야 속부터 녹는다.
-  surfaceMargin: 6,
-  // 이 폭까지는 천장이 무너지지 않고 버틴다.
-  supportedSpan: 34,
-  crumbleSpeed: 24,
-  fullCrumbleThickness: 24,
+  // 이 폭까지는 천장이 꺼지지 않고 버틴다.
+  supportedSpan: 26,
+  // 불이 녹이는 동안 위의 눈이 꺼지는 속도
+  sagSpeed: 26,
+  fullSagThickness: 40,
   // 천장이 이보다 얇아지면 통째로 무너진다.
-  roofThickness: 15,
-  pullRatio: 1.8,
+  roofThickness: 14,
+  // 불이 떠난 뒤 이만큼 지나면 위의 눈이 무너져 빈 공간을 메운다.
+  heatSeconds: 0.12,
+  collapseDelay: 0.35,
   gravity: 330,
   minThickness: 1.5,
-  // 불이 떠난 뒤 이 시간이 지나야 얇은 틈이 메워진다.
-  heatSeconds: 0.2,
-  // 불이 떠난 뒤 이만큼 지나면 좁거나 얇은 빈 공간은 눈의 무게로 메워진다.
-  settleDelay: 0.7,
-  settleThickness: 12,
   smoothRate: 7,
   puffSpeed: 70,
   puffChance: 0.5,
-  debrisPerPixel: 0.22,
+  debrisPerPixel: 0.35,
   maxDebris: 160,
   debrisGravity: 620,
   minDebrisRadius: 1.4,
@@ -200,6 +201,7 @@ export const PAINT = {
   slopeReach: 3,
   shadedSlope: 0.05,
   cavityShade: 'rgba(116, 150, 194, 0.16)',
+  minVisibleCavity: 3,
   fluffSpacing: 3,
   minFluff: 5,
   maxFluff: 9,
