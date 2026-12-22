@@ -66,4 +66,4 @@ function update(changes) {
 
 const get = () => settings;
 
-module.exports = { RANGES, load, update, get };
+module.exports = { DEFAULTS, RANGES, load, update, get };

@@ -201,6 +201,7 @@ export const PAINT = {
   slopeReach: 3,
   shadedSlope: 0.05,
   cavityShade: 'rgba(116, 150, 194, 0.16)',
+  minVisiblePeak: 0.4,
   minVisibleCavity: 3,
   fluffSpacing: 3,
   minFluff: 5,

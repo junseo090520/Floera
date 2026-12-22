@@ -101,6 +101,7 @@ export class SnowPainter {
 
   drawBank(target, bank, isActive) {
     this.framesSincePaint += 1;
+    if (bank.peak < PAINT.minVisiblePeak) return;
     if (isActive || this.framesSincePaint >= PAINT.idleRepaintFrames) this.paintBank(bank);
     const { ratio, width, height } = this;
     const top = Math.floor(this.paintedTop * ratio);

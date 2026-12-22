@@ -15,7 +15,9 @@ function applySettings(settings) {
 }
 
 function updateSettings(changes) {
-  applySettings(settingsStore.update(changes));
+  const settings = settingsStore.update(changes);
+  applySettings(settings);
+  return settings;
 }
 
 function getLaunchAtLogin() {
@@ -36,6 +38,7 @@ function registerSettingsIpc() {
 
   handleFromSettings('settings:load', () => ({
     settings: settingsStore.get(),
+    defaults: settingsStore.DEFAULTS,
     ranges: settingsStore.RANGES,
     launchAtLogin: getLaunchAtLogin(),
   }));

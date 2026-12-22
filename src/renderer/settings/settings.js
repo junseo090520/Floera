@@ -1,17 +1,59 @@
+import { ScenePreview } from './preview.js';
+
 const form = document.getElementById('settings');
+const options = document.getElementById('options');
+const status = document.getElementById('status');
+const resetButton = document.getElementById('reset');
 const launchAtLogin = document.getElementById('launch-at-login');
 const launchNote = document.getElementById('launch-note');
+const switches = [...form.querySelectorAll('[role="switch"][name]')];
 const sliders = [...form.querySelectorAll('.slider')];
+const steppers = [...form.querySelectorAll('.stepper')];
+const weatherParts = [...form.querySelectorAll('[data-weather]')];
 
-function showSettings(settings) {
-  for (const input of form.querySelectorAll('.switch')) input.checked = settings[input.name];
+const { settings: loaded, defaults, ranges, launchAtLogin: launchState } = await window.floera.load();
+const preview = new ScenePreview(document.getElementById('preview'));
+
+let settings = loaded;
+let pendingUpdates = 0;
+// 기본값으로 바꾸기 직전의 값. 다른 값을 바꾸기 전까지 되돌릴 수 있다.
+let beforeReset = null;
+
+function render() {
+  for (const input of switches) input.checked = settings[input.name];
   form.elements.weather.value = settings.weather;
   for (const slider of sliders) {
     const input = slider.querySelector('input');
     input.value = settings[input.name];
-    slider.querySelector('output').textContent = `${settings[input.name]}${slider.dataset.unit ?? '%'}`;
-    slider.hidden = Boolean(slider.dataset.weather) && slider.dataset.weather !== settings.weather;
+    slider.querySelector('output').textContent = `${settings[input.name]}%`;
   }
+  for (const stepper of steppers) {
+    const { name } = stepper.dataset;
+    const value = settings[name];
+    stepper.querySelector('output').textContent = `${value}단`;
+    stepper.querySelector('[data-step="-1"]').disabled = value <= ranges[name].min;
+    stepper.querySelector('[data-step="1"]').disabled = value >= ranges[name].max;
+  }
+  for (const part of weatherParts) part.hidden = part.dataset.weather !== settings.weather;
+  options.disabled = !settings.enabled;
+  document.body.classList.toggle('is-off', !settings.enabled);
+  status.textContent = settings.enabled ? '바꾸면 바탕화면에 바로 적용됩니다.' : '꺼져 있습니다. 켜면 설정을 바꿀 수 있습니다.';
+  resetButton.textContent = beforeReset ? '되돌리기' : '기본값으로';
+  resetButton.disabled = !settings.enabled;
+  preview.setSettings(settings);
+}
+
+// 화면을 먼저 바꾸고 저장한다. 끄는 동안 늦게 도착한 이전 값이 슬라이더를 되돌리지 않게 한다.
+async function change(changes, undo = null) {
+  beforeReset = undo;
+  settings = { ...settings, ...changes };
+  render();
+  pendingUpdates += 1;
+  const saved = await window.floera.update(changes);
+  pendingUpdates -= 1;
+  if (pendingUpdates > 0) return;
+  settings = saved;
+  render();
 }
 
 function showLaunchAtLogin({ available, enabled }) {
@@ -26,15 +68,45 @@ function readInput(input) {
   return input.value;
 }
 
-form.addEventListener('input', ({ target }) => window.floera.update({ [target.name]: readInput(target) }));
+for (const slider of sliders) {
+  const input = slider.querySelector('input');
+  Object.assign(input, ranges[input.name]);
+}
+
 form.addEventListener('submit', (event) => event.preventDefault());
+form.addEventListener('input', ({ target }) => {
+  if (target.name) change({ [target.name]: readInput(target) });
+});
+
+for (const stepper of steppers) {
+  stepper.addEventListener('click', ({ target }) => {
+    const step = Number(target.dataset.step);
+    if (step) change({ [stepper.dataset.name]: settings[stepper.dataset.name] + step });
+  });
+}
+
+resetButton.addEventListener('click', () => {
+  if (beforeReset) {
+    change(beforeReset);
+    return;
+  }
+  // 켜짐 여부와 날씨는 그대로 두고 나머지만 되돌린다.
+  const { enabled, weather, ...adjustable } = defaults;
+  const previous = Object.fromEntries(Object.keys(adjustable).map((name) => [name, settings[name]]));
+  change(adjustable, previous);
+});
+
 launchAtLogin.addEventListener('change', async () => {
   showLaunchAtLogin(await window.floera.setLaunchAtLogin(launchAtLogin.checked));
 });
 document.getElementById('quit').addEventListener('click', () => window.floera.quit());
 
-const { settings, ranges, launchAtLogin: launchState } = await window.floera.load();
-for (const [name, { min, max }] of Object.entries(ranges)) Object.assign(form.elements[name], { min, max });
-showSettings(settings);
+// 트레이 메뉴에서 바꾼 값도 반영한다.
+window.floera.onChanged((changed) => {
+  if (pendingUpdates > 0) return;
+  settings = changed;
+  render();
+});
+
 showLaunchAtLogin(launchState);
-window.floera.onChanged(showSettings);
+render();

@@ -2,7 +2,7 @@
 const { BrowserWindow, screen } = require('electron');
 const path = require('node:path');
 
-const WINDOW_SIZE = { width: 400, height: 700 };
+const WINDOW_SIZE = { width: 420, height: 792 };
 const SCREEN_MARGIN = 60;
 
 let window = null;
