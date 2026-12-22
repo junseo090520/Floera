@@ -19,12 +19,16 @@
       <div class="weather" role="radiogroup" aria-label="날씨">
         <label><input type="radio" name="weather" value="snow"><span>눈</span></label>
         <label><input type="radio" name="weather" value="rain"><span>비</span></label>
+        <label><input type="radio" name="weather" value="petals"><span>벚꽃</span></label>
+        <label><input type="radio" name="weather" value="leaves"><span>단풍</span></label>
       </div>
 
       <section aria-labelledby="falling-title">
         <h2 id="falling-title">내리는 모습</h2>
         <label class="slider" data-weather="snow"><span>강도</span><input type="range" name="snowIntensity"><output></output></label>
         <label class="slider" data-weather="rain"><span>강도</span><input type="range" name="rainIntensity"><output></output></label>
+        <label class="slider" data-weather="petals"><span>강도</span><input type="range" name="petalIntensity"><output></output></label>
+        <label class="slider" data-weather="leaves"><span>강도</span><input type="range" name="leafIntensity"><output></output></label>
         <label class="slider"><span>크기</span><input type="range" name="particleSize"><output></output></label>
         <label class="slider"><span>속도</span><input type="range" name="fallSpeed"><output></output></label>
         <label class="slider"><span>바람</span><input type="range" name="windStrength"><output></output></label>

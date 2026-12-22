@@ -108,7 +108,7 @@ output {
 
 .weather {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(4, 1fr);
   gap: 2px;
   margin-bottom: 12px;
   padding: 3px;

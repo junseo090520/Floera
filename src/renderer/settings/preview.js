@@ -1,5 +1,7 @@
+import { LEAF, PETAL } from '../overlay/config.js';
 import { Cursor } from '../overlay/cursor.js';
 import { Fire } from '../overlay/fire.js';
+import { Foliage } from '../overlay/foliage/foliage.js';
 import { Rain } from '../overlay/rain.js';
 import { Snowballs } from '../overlay/snowballs.js';
 import { Snowfall } from '../overlay/snowfall.js';
@@ -32,6 +34,8 @@ export class ScenePreview {
     this.wind = new Wind();
     this.cursor = new Cursor();
     this.rain = new Rain();
+    this.petals = new Foliage(PETAL);
+    this.leaves = new Foliage(LEAF);
     this.snowfall = new Snowfall();
     this.surfaces = new Surfaces(this.snowfall);
     this.snowballs = new Snowballs(this.snowfall, this.surfaces);
@@ -52,7 +56,7 @@ export class ScenePreview {
     this.canvas.width = Math.round(this.width * ratio);
     this.canvas.height = Math.round(this.height * ratio);
     this.context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    for (const layer of [this.snowfall, this.rain, this.snowballs]) layer.resize(this.width, this.height);
+    for (const layer of [this.snowfall, this.rain, this.petals, this.leaves, this.snowballs]) layer.resize(this.width, this.height);
     this.surfaces.resize(this.width, this.height, ratio);
   }
 
@@ -92,18 +96,22 @@ export class ScenePreview {
   update(dt) {
     const { settings, wind, cursor, surfaces, snowballs, fire } = this;
     const snowing = settings.weather === 'snow';
-    const scene = { settings, wind, cursor, surfaces, snowballs, fire, snowing, raining: !snowing };
+    const scene = { settings, wind, cursor, surfaces, snowballs, fire, snowing };
     this.time += dt;
     wind.update(dt, settings.windStrength);
     this.placeSnowman(snowing);
     this.moveFire();
     this.snowfall.matchCount(settings, snowing);
-    this.rain.matchCount(settings, !snowing, wind.speed);
+    this.rain.matchCount(settings, settings.weather === 'rain', wind.speed);
+    this.petals.matchCount(settings.petalIntensity, settings.weather === 'petals');
+    this.leaves.matchCount(settings.leafIntensity, settings.weather === 'leaves');
     fire.update(dt, scene);
     this.snowfall.update(dt, scene);
     this.rain.update(dt, scene);
     surfaces.update(dt, scene);
     this.fillFloor(dt, snowing);
+    this.petals.update(dt, scene);
+    this.leaves.update(dt, scene);
   }
 
   fillFloor(dt, snowing) {
@@ -149,6 +157,8 @@ export class ScenePreview {
     this.snowfall.draw(context, settings);
     this.surfaces.draw(context);
     this.snowballs.draw(context);
+    this.petals.draw(context, settings);
+    this.leaves.draw(context, settings);
     this.rain.draw(context, settings, this.wind.speed);
     this.fire.draw(context);
   }

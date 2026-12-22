@@ -116,7 +116,7 @@ export const BALL = {
   breakSpeed: 950,
   slopeForce: 420,
   cursorPush: 0.5,
-  rainShrinkPerSecond: 0.6,
+  meltPerSecond: 0.6,
   sinkRatio: 0.18,
 };
 
@@ -257,4 +257,68 @@ export const GIFT = {
   fadeSeconds: 0.8,
   wiggleInterval: 4,
   confettiColors: ['#ffd76a', '#f27d7d', '#7db8f0', '#8fd6a4', '#ffffff'],
+};
+
+// 꽃잎과 나뭇잎에 공통인 값
+export const FOLIAGE = {
+  airDrag: 2.2,
+  // 흔들림에 따라 떨어지는 속도가 평균에서 앞뒤로 달라지는 비율
+  hover: 0.4,
+  iconLandingChance: 0.5,
+  minRestSeconds: 12,
+  maxRestSeconds: 26,
+  fadeSeconds: 2.5,
+  maxResting: 400,
+  settleRate: 4,
+  restFlatness: 0.45,
+  maxLift: 4,
+  minFacing: 0.16,
+  // 커서가 빠르게 스치면 내려앉은 잎이 다시 떠오르는 속도
+  minBlowSpeed: 60,
+  maxBlowSpeed: 190,
+};
+
+export const PETAL = {
+  shape: 'petal',
+  perMegapixel: 150,
+  maxCount: 600,
+  minRadius: 5,
+  maxRadius: 9.5,
+  minFallSpeed: 36,
+  maxFallSpeed: 74,
+  swaySpeed: 38,
+  minSwayRate: 0.9,
+  maxSwayRate: 2,
+  rock: 1.1,
+  maxSpin: 0.9,
+  minFlipRate: 0.8,
+  maxFlipRate: 2.6,
+  palettes: [
+    { light: '#fff1f5', deep: '#f7b3c8', edge: 'rgba(232, 138, 168, 0.55)' },
+    { light: '#ffe3ec', deep: '#f39ab6', edge: 'rgba(222, 116, 152, 0.55)' },
+    { light: '#ffd3e1', deep: '#ee86a8', edge: 'rgba(212, 98, 138, 0.55)' },
+  ],
+};
+
+export const LEAF = {
+  shape: 'maple',
+  perMegapixel: 70,
+  maxCount: 300,
+  minRadius: 10,
+  maxRadius: 19,
+  minFallSpeed: 46,
+  maxFallSpeed: 92,
+  swaySpeed: 56,
+  minSwayRate: 0.8,
+  maxSwayRate: 1.6,
+  rock: 1.3,
+  maxSpin: 0.7,
+  minFlipRate: 0.5,
+  maxFlipRate: 1.7,
+  palettes: [
+    { light: '#ef6a3a', deep: '#c2301f', vein: 'rgba(120, 22, 14, 0.5)' },
+    { light: '#f7a03c', deep: '#e0661c', vein: 'rgba(150, 62, 12, 0.5)' },
+    { light: '#fbd25a', deep: '#eca023', vein: 'rgba(160, 96, 14, 0.5)' },
+    { light: '#d9482f', deep: '#94201f', vein: 'rgba(84, 12, 14, 0.5)' },
+  ],
 };

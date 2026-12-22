@@ -32,6 +32,8 @@ function refresh({ enabled, weather }) {
     { type: 'separator' },
     weatherItem('눈', 'snow'),
     weatherItem('비', 'rain'),
+    weatherItem('벚꽃', 'petals'),
+    weatherItem('단풍', 'leaves'),
     { type: 'separator' },
     { label: '설정', click: handlers.onOpenSettings },
     { label: '종료', click: handlers.onQuit },

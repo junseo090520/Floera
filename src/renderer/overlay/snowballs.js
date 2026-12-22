@@ -194,7 +194,7 @@ export class Snowballs {
     if (ball.y + ball.radius * 2 > floor.topAt(ball.x)) floor.deposit(ball.x, massOf(ball) * 0.6, ball.radius * 1.6);
   }
 
-  update(dt, { settings, cursor, raining }) {
+  update(dt, { settings, cursor, snowing }) {
     this.maxTiers = settings.maxSnowmanTiers;
     this.isFireOn = settings.fireEnabled;
     if (this.isFireOn && this.held) this.release();
@@ -209,9 +209,9 @@ export class Snowballs {
         this.crumble(ball);
         continue;
       }
-      if (raining && ball !== this.held) {
+      if (!snowing && ball !== this.held) {
         const previousRadius = ball.radius;
-        ball.radius -= BALL.rainShrinkPerSecond * dt;
+        ball.radius -= BALL.meltPerSecond * dt;
         resizeUpper(ball, ball.radius / previousRadius);
         if (ball.radius < BALL.minRadius * 0.6) this.remove(ball);
       }

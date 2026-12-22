@@ -3,13 +3,15 @@ const { app } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const WEATHER_TYPES = ['snow', 'rain'];
+const WEATHER_TYPES = ['snow', 'rain', 'petals', 'leaves'];
 const SWITCHES = ['enabled', 'fireEnabled'];
 
 // 단위: 눈사람은 단, 산타는 분, 나머지는 모두 퍼센트(%)
 const RANGES = {
   snowIntensity: { min: 5, max: 100 },
   rainIntensity: { min: 5, max: 100 },
+  petalIntensity: { min: 5, max: 100 },
+  leafIntensity: { min: 5, max: 100 },
   particleSize: { min: 50, max: 200 },
   fallSpeed: { min: 50, max: 200 },
   windStrength: { min: 0, max: 100 },
@@ -23,6 +25,8 @@ const DEFAULTS = {
   weather: 'snow',
   snowIntensity: 50,
   rainIntensity: 50,
+  petalIntensity: 50,
+  leafIntensity: 50,
   particleSize: 100,
   fallSpeed: 100,
   windStrength: 30,
