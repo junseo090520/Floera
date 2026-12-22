@@ -29,31 +29,52 @@ export class Surfaces {
     this.depositScale = Math.max(1, Math.sqrt(maxHeight / FLOOR.maxHeight));
   }
 
-  // 움직이지 않은 아이콘의 눈은 유지하고, 옮겨진 아이콘의 눈은 털어낸다.
+  // 제자리에 있는 아이콘의 눈은 그대로 두고, 옮긴 아이콘에는 눈이 따라가게 한다.
   setIcons(icons) {
     const previous = new Map(this.icons.map((surface) => [surface.key, surface]));
     this.iconBounds = icons.map(({ bounds }) => bounds);
-    this.icons = icons.map(({ image: rect }) => {
-      const key = iconKey(rect);
-      const existing = previous.get(key);
-      if (existing) {
-        previous.delete(key);
-        return existing;
-      }
-      const surface = new SnowSurface({
-        x: rect.x + ICON.sideInset,
-        baseY: rect.y + ICON.topInset,
-        width: rect.width - ICON.sideInset * 2,
-        rounded: true,
-        settings: ICON,
-      });
-      surface.key = key;
+    const takeSame = ({ image }) => {
+      const surface = previous.get(iconKey(image));
+      previous.delete(surface?.key);
+      return surface;
+    };
+    // 옮긴 아이콘을 찾기 전에, 제자리에 있는 아이콘부터 모두 짝지어 둔다.
+    const matched = icons.map(takeSame);
+    this.icons = icons.map((icon, index) => {
+      const surface = matched[index] ?? this.createIconSurface(icon);
+      if (!matched[index]) this.carrySnow(previous, icon, surface);
+      surface.id = icon.id;
       return surface;
     });
-    for (const surface of previous.values()) {
-      const count = Math.round(surface.peak * 2);
-      this.snowfall.burst(surface.x + surface.width / 2, surface.baseY - surface.peak, count, 60);
+    for (const surface of previous.values()) this.shakeOff(surface, 1);
+  }
+
+  createIconSurface({ image }) {
+    const surface = new SnowSurface({
+      x: image.x + ICON.sideInset,
+      baseY: image.y + ICON.topInset,
+      width: image.width - ICON.sideInset * 2,
+      rounded: true,
+      settings: ICON,
+    });
+    surface.key = iconKey(image);
+    return surface;
+  }
+
+  // 옮기는 동안 흔들려 일부는 떨어지고 나머지는 새 자리로 함께 간다.
+  carrySnow(previous, { id }, surface) {
+    const source = [...previous.values()].find((other) => other.id === id && other.heights.length === surface.heights.length);
+    if (!source) return;
+    previous.delete(source.key);
+    this.shakeOff(source, 1 - ICON.carriedRatio);
+    for (let index = 0; index < surface.heights.length; index++) {
+      surface.heights[index] = source.heights[index] * ICON.carriedRatio;
     }
+  }
+
+  shakeOff(surface, ratio) {
+    const count = Math.round(surface.peak * 2 * ratio);
+    this.snowfall.burst(surface.x + surface.width / 2, surface.baseY - surface.peak, count, 60);
   }
 
   isOverIcon(x, y) {

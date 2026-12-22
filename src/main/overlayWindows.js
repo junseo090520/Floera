@@ -5,6 +5,8 @@ const desktop = require('./windowsDesktop');
 
 const DESKTOP_CHECK_MS = 500;
 const ICON_CHECK_MS = 2000;
+// 아이콘을 끌어다 놓은 뒤 Windows가 새 위치에 배치할 때까지 두 번 확인한다.
+const ICON_DROP_CHECKS_MS = [80, 500];
 const CURSOR_ACTIVE_MS = 16;
 const CURSOR_IDLE_MS = 100;
 const CURSOR_IDLE_AFTER_MS = 500;
@@ -17,6 +19,8 @@ let running = false;
 let desktopTimer = null;
 let iconTimer = null;
 let cursorTimer = null;
+let dropTimers = [];
+let wasMouseDown = false;
 let rebuildTimer = null;
 let lastCursor = { x: 0, y: 0, movedAt: 0, overlay: null };
 
@@ -126,10 +130,11 @@ function checkDesktop() {
 }
 
 function checkIcons() {
-  if (settings.weather !== 'snow') return;
   const visible = overlays.filter(({ ready, renderMode }) => ready && renderMode !== 'paused');
   if (visible.length === 0) return;
   const desktopIcons = desktop.readIcons();
+  // 읽지 못했으면 알고 있던 위치를 그대로 쓰고 다음에 다시 확인한다.
+  if (!desktopIcons) return;
   for (const overlay of visible) {
     const area = overlay.display.workArea;
     const toLocal = (rect) => {
@@ -137,13 +142,23 @@ function checkIcons() {
       return { ...local, x: local.x - area.x, y: local.y - area.y };
     };
     const icons = desktopIcons
-      .map(({ image, bounds }) => ({ image: toLocal(image), bounds: toLocal(bounds) }))
+      .map(({ id, image, bounds }) => ({ id, image: toLocal(image), bounds: toLocal(bounds) }))
       .filter(({ bounds: { x, y, width, height } }) => x + width > 0 && y + height > 0 && x < area.width && y < area.height);
     const iconsJson = JSON.stringify(icons);
     if (iconsJson === overlay.iconsJson) continue;
     overlay.iconsJson = iconsJson;
     send(overlay, 'overlay:icons', icons);
   }
+}
+
+// 바탕화면에서 마우스 버튼을 놓으면 아이콘을 옮겼을 수 있으므로 바로 확인한다.
+function watchIconDrop() {
+  const isDown = desktop.isMouseDown();
+  if (wasMouseDown && !isDown && lastCursor.overlay) {
+    dropTimers.forEach(clearTimeout);
+    dropTimers = ICON_DROP_CHECKS_MS.map((delay) => setTimeout(checkIcons, delay));
+  }
+  wasMouseDown = isDown;
 }
 
 // 커서가 바탕화면 위에서 움직일 때만 빠르게 추적하고, 그 외에는 느리게 확인한다.
@@ -170,6 +185,7 @@ function trackCursor() {
       send(current, 'overlay:cursor', { x: point.x - x, y: point.y - y });
     }
   }
+  watchIconDrop();
   const tracking = lastCursor.overlay && now - lastCursor.movedAt < CURSOR_IDLE_AFTER_MS;
   cursorTimer = setTimeout(trackCursor, tracking ? CURSOR_ACTIVE_MS : CURSOR_IDLE_MS);
 }
@@ -189,6 +205,7 @@ function stop() {
   clearInterval(iconTimer);
   clearTimeout(cursorTimer);
   clearTimeout(rebuildTimer);
+  dropTimers.forEach(clearTimeout);
   destroyOverlays();
 }
 

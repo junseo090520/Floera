@@ -81,6 +81,8 @@ export const ICON = {
   depositRadius: 12,
   smoothRate: 0.5,
   slideChance: 0.25,
+  // 아이콘을 옮길 때 함께 따라가는 눈의 비율
+  carriedRatio: 0.7,
   // Windows가 알려 주는 아이콘 영역에는 그림 둘레의 여백이 포함되어 있다.
   topInset: 4,
   sideInset: 1.5,

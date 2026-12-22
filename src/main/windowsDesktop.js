@@ -14,6 +14,7 @@ const FindWindowExW = user32.func('intptr_t __stdcall FindWindowExW(intptr_t par
 const GetClassNameW = user32.func('int __stdcall GetClassNameW(intptr_t hwnd, void *buffer, int length)');
 const GetWindow = user32.func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint command)');
 const GetAncestor = user32.func('intptr_t __stdcall GetAncestor(intptr_t hwnd, uint flags)');
+const GetAsyncKeyState = user32.func('int16 __stdcall GetAsyncKeyState(int key)');
 const GetForegroundWindow = user32.func('intptr_t __stdcall GetForegroundWindow()');
 const IsWindowVisible = user32.func('int __stdcall IsWindowVisible(intptr_t hwnd)');
 const SetWindowPos = user32.func('int __stdcall SetWindowPos(intptr_t hwnd, intptr_t after, int x, int y, int w, int h, uint flags)');
@@ -34,6 +35,7 @@ const HWND_TOP = 0;
 const SWP_KEEP_BOUNDS_NO_ACTIVATE = 0x0001 | 0x0002 | 0x0010; // NOSIZE | NOMOVE | NOACTIVATE
 const LVM_GETITEMCOUNT = 0x1004;
 const LVM_GETITEMRECT = 0x100e;
+const VK_LBUTTON = 0x01;
 const LVIR_BOUNDS = 0;
 const LVIR_ICON = 1;
 const SMTO_ABORTIFHUNG = 0x0002;
@@ -89,31 +91,37 @@ function isDesktopAt(point, overlayHwnds) {
   return overlayHwnds.includes(root) || DESKTOP_ROOT_CLASSES.includes(getClassName(root));
 }
 
+// 마우스 왼쪽 버튼이 눌려 있는지만 확인한다.
+const isMouseDown = () => (GetAsyncKeyState(VK_LBUTTON) & 0x8000) !== 0;
+
 const isDesktopFocused = () => DESKTOP_ROOT_CLASSES.includes(getClassName(GetForegroundWindow()));
 
+// 응답하지 않으면 null을 반환한다.
 function sendMessage(hwnd, message, wParam, lParam) {
   const result = [0];
   const succeeded = SendMessageTimeoutW(hwnd, message, wParam, lParam, SMTO_ABORTIFHUNG, MESSAGE_TIMEOUT_MS, result);
-  return succeeded ? Number(result[0]) : 0;
+  return succeeded ? Number(result[0]) : null;
 }
 
 // 아이콘의 그림 영역(image)과 이름까지 포함해 클릭되는 영역(bounds)을 물리 픽셀 화면 좌표로 반환한다.
-// 아이콘이 숨겨져 있으면 빈 배열이다.
+// 아이콘이 숨겨져 있으면 빈 배열이고, explorer.exe가 바빠서 읽지 못했으면 null이다.
 // 목록은 explorer.exe가 소유하므로, 결과를 받을 16바이트 버퍼를 그 프로세스에 잠시 할당한다.
 function readIcons() {
   const iconList = findDesktop()?.iconList;
-  if (!iconList || !IsWindowVisible(iconList)) return [];
+  if (!iconList) return null;
+  if (!IsWindowVisible(iconList)) return [];
   const count = sendMessage(iconList, LVM_GETITEMCOUNT, 0, 0);
-  if (!count) return [];
+  if (count === null) return null;
+  if (count === 0) return [];
 
   const processId = [0];
   GetWindowThreadProcessId(iconList, processId);
   const process = OpenProcess(PROCESS_VM_ACCESS, 0, processId[0]);
-  if (!process) return [];
+  if (!process) return null;
   const remoteRect = VirtualAllocEx(process, 0, RECT_SIZE, MEM_COMMIT_RESERVE, PAGE_READWRITE);
   const icons = [];
   try {
-    if (!remoteRect) return [];
+    if (!remoteRect) return null;
     const origin = { x: 0, y: 0 };
     ClientToScreen(iconList, origin);
     const buffer = Buffer.alloc(RECT_SIZE);
@@ -134,11 +142,12 @@ function readIcons() {
     for (let index = 0; index < count; index++) {
       const cell = readRect(index, LVIR_ICON);
       const bounds = readRect(index, LVIR_BOUNDS);
-      if (!cell || !bounds) continue;
+      // 일부만 읽으면 나머지 아이콘이 없어진 것으로 보이므로 전체를 실패로 처리한다.
+      if (!cell || !bounds) return null;
       // LVIR_ICON의 폭은 격자 칸의 폭이다. 아이콘 그림은 정사각형이며 칸의 가운데에 있다.
       const size = Math.min(cell.width, cell.height);
       const image = { x: cell.x + (cell.width - size) / 2, y: cell.y, width: size, height: cell.height };
-      icons.push({ image, bounds });
+      icons.push({ id: index, image, bounds });
     }
   } finally {
     if (remoteRect) VirtualFreeEx(process, remoteRect, 0, MEM_RELEASE);
@@ -147,4 +156,4 @@ function readIcons() {
   return icons;
 }
 
-module.exports = { toHwnd, placeAboveDesktop, isDesktopAt, isDesktopFocused, readIcons };
+module.exports = { toHwnd, placeAboveDesktop, isDesktopAt, isDesktopFocused, isMouseDown, readIcons };
