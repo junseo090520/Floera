@@ -1,0 +1,63 @@
+// 사용자 설정의 기본값, 검증, 파일 저장을 담당한다.
+const { app } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const WEATHER_TYPES = ['snow', 'rain'];
+
+// 단위: 모두 퍼센트(%)
+const RANGES = {
+  snowIntensity: { min: 5, max: 100 },
+  rainIntensity: { min: 5, max: 100 },
+  particleSize: { min: 50, max: 200 },
+  fallSpeed: { min: 50, max: 200 },
+  windStrength: { min: 0, max: 100 },
+};
+
+const DEFAULTS = {
+  enabled: true,
+  weather: 'snow',
+  snowIntensity: 50,
+  rainIntensity: 50,
+  particleSize: 100,
+  fallSpeed: 100,
+  windStrength: 30,
+};
+
+let settings = { ...DEFAULTS };
+
+const getFilePath = () => path.join(app.getPath('userData'), 'settings.json');
+
+// 알 수 없는 키와 잘못된 값은 버리고, 숫자는 허용 범위로 제한한다.
+function sanitize(input) {
+  const result = {};
+  if (input === null || typeof input !== 'object') return result;
+  if (typeof input.enabled === 'boolean') result.enabled = input.enabled;
+  if (WEATHER_TYPES.includes(input.weather)) result.weather = input.weather;
+  for (const [key, { min, max }] of Object.entries(RANGES)) {
+    if (Number.isFinite(input[key])) result[key] = Math.min(max, Math.max(min, input[key]));
+  }
+  return result;
+}
+
+function load() {
+  try {
+    settings = { ...DEFAULTS, ...sanitize(JSON.parse(fs.readFileSync(getFilePath(), 'utf8'))) };
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.error('설정을 읽지 못해 기본값을 사용합니다:', error);
+  }
+}
+
+function update(changes) {
+  settings = { ...settings, ...sanitize(changes) };
+  try {
+    fs.writeFileSync(getFilePath(), JSON.stringify(settings, null, 2));
+  } catch (error) {
+    console.error('설정을 저장하지 못했습니다:', error);
+  }
+  return settings;
+}
+
+const get = () => settings;
+
+module.exports = { RANGES, load, update, get };

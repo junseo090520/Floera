@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>Floera 설정</title>
+  <link rel="stylesheet" href="../css/settings.css">
+</head>
+<body>
+  <form id="settings">
+    <label class="row">
+      <span>효과 사용</span>
+      <input type="checkbox" class="switch" name="enabled">
+    </label>
+
+    <fieldset class="weather">
+      <legend>날씨</legend>
+      <label><input type="radio" name="weather" value="snow"><span>눈</span></label>
+      <label><input type="radio" name="weather" value="rain"><span>비</span></label>
+    </fieldset>
+
+    <label class="slider" data-weather="snow">
+      <span>눈의 강도</span><output></output>
+      <input type="range" name="snowIntensity">
+    </label>
+    <label class="slider" data-weather="rain">
+      <span>비의 강도</span><output></output>
+      <input type="range" name="rainIntensity">
+    </label>
+    <label class="slider">
+      <span>입자 크기</span><output></output>
+      <input type="range" name="particleSize">
+    </label>
+    <label class="slider">
+      <span>낙하 속도</span><output></output>
+      <input type="range" name="fallSpeed">
+    </label>
+    <label class="slider">
+      <span>바람 세기</span><output></output>
+      <input type="range" name="windStrength">
+    </label>
+  </form>
+
+  <footer>
+    <label class="row">
+      <span>Windows 시작 시 실행<small id="launch-note" hidden>설치한 앱에서 사용할 수 있습니다</small></span>
+      <input type="checkbox" class="switch" id="launch-at-login">
+    </label>
+    <button type="button" id="quit">Floera 종료</button>
+  </footer>
+  <script type="module" src="../renderer/settings/settings.js"></script>
+</body>
+</html>

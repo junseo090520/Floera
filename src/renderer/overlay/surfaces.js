@@ -1,0 +1,131 @@
+import { CURSOR, FLOOR, ICON, SURFACE } from './config.js';
+import { randomBetween } from './random.js';
+import { SnowSurface } from './snowSurface.js';
+
+const iconKey = ({ x, y, width }) => `${Math.round(x)},${Math.round(y)},${Math.round(width)}`;
+
+// 화면 하단과 아이콘들의 적설을 관리한다.
+export class Surfaces {
+  constructor(snowfall) {
+    this.snowfall = snowfall;
+    this.icons = [];
+    this.iconRects = [];
+    this.floor = null;
+  }
+
+  resize(width, height, context) {
+    this.floor = new SnowSurface({ x: 0, baseY: height, width, rounded: false, settings: FLOOR });
+    this.floorFill = context.createLinearGradient(0, height - FLOOR.maxHeight, 0, height);
+    this.floorFill.addColorStop(0, '#ffffff');
+    this.floorFill.addColorStop(1, '#d3e0f0');
+  }
+
+  // 움직이지 않은 아이콘의 눈은 유지하고, 옮겨진 아이콘의 눈은 털어낸다.
+  setIcons(rects) {
+    const previous = new Map(this.icons.map((surface) => [surface.key, surface]));
+    this.iconRects = rects;
+    this.icons = rects.map((rect) => {
+      const key = iconKey(rect);
+      const existing = previous.get(key);
+      if (existing) {
+        previous.delete(key);
+        return existing;
+      }
+      const surface = new SnowSurface({
+        x: rect.x + ICON.sideInset,
+        baseY: rect.y + ICON.topInset,
+        width: rect.width - ICON.sideInset * 2,
+        rounded: true,
+        settings: ICON,
+      });
+      surface.key = key;
+      return surface;
+    });
+    for (const surface of previous.values()) {
+      const count = Math.round(surface.peak * 2);
+      this.snowfall.burst(surface.x + surface.width / 2, surface.baseY - surface.peak, count, 60);
+    }
+  }
+
+  isOverIcon(x, y) {
+    return this.iconRects.some((rect) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height);
+  }
+
+  // 눈송이가 이번 프레임에 표면에 닿았으면 쌓고 true를 반환한다.
+  land(flake, previousY, area) {
+    if (flake.landsOnIcons) {
+      for (const icon of this.icons) {
+        if (!icon.contains(flake.x)) continue;
+        const top = icon.topAt(flake.x);
+        if (previousY > top || flake.y < top) continue;
+        if (icon.isFullAt(flake.x) && Math.random() < ICON.slideChance) this.slideOff(icon, flake.x);
+        else icon.deposit(flake.x, area);
+        return true;
+      }
+    }
+    if (flake.x < 0 || flake.x > this.floor.width || flake.y < this.floor.topAt(flake.x)) return false;
+    this.floor.deposit(flake.x, area);
+    return true;
+  }
+
+  // 아이콘에 눈이 가득 차면 가까운 가장자리로 덩어리가 흘러내린다.
+  slideOff(icon, x) {
+    const toLeft = x < icon.x + icon.width / 2;
+    const edge = toLeft ? icon.x : icon.x + icon.width;
+    icon.remove(edge, icon.width * 0.45, ICON.maxHeight * 0.6);
+    for (let index = 0; index < 6; index++) {
+      this.snowfall.addLoose(edge + randomBetween(-3, 3), icon.baseY - randomBetween(0, 4), (toLeft ? -1 : 1) * randomBetween(5, 30), randomBetween(10, 50));
+    }
+  }
+
+  update(dt, { cursor, wind, snowing }) {
+    this.floor.update(dt);
+    for (const icon of this.icons) icon.update(dt);
+    if (!snowing) {
+      this.floor.melt(SURFACE.meltSpeed * dt);
+      for (const icon of this.icons) icon.melt(SURFACE.meltSpeed * dt);
+    }
+    if (cursor.present && cursor.speed > CURSOR.scatterSpeed) this.scatter(dt, cursor);
+    this.erode(dt, wind.speed);
+  }
+
+  // 커서가 빠르게 스치면 쌓인 눈이 진행 방향으로 흩날린다.
+  scatter(dt, cursor) {
+    const surfaces = [this.floor, ...this.icons];
+    for (const surface of surfaces) {
+      const { x, y } = cursor;
+      if (x < surface.x - 4 || x > surface.x + surface.width + 4 || surface.heightAt(x) < 0.5) continue;
+      if (y < surface.topAt(x) - CURSOR.scatterRadius / 2 || y > surface.baseY + CURSOR.scatterRadius / 2) continue;
+      const depth = CURSOR.scatterRate * dt * Math.min(3, cursor.speed / CURSOR.scatterSpeed);
+      const removed = surface.remove(x, CURSOR.scatterRadius, depth);
+      const count = Math.min(8, Math.ceil(removed / 14));
+      for (let index = 0; index < count; index++) {
+        this.snowfall.addLoose(
+          x + randomBetween(-CURSOR.scatterRadius, CURSOR.scatterRadius) / 2,
+          surface.topAt(x) - 2,
+          cursor.vx * randomBetween(0.1, 0.4) + randomBetween(-40, 40),
+          cursor.vy * 0.1 - randomBetween(40, 150),
+        );
+      }
+    }
+  }
+
+  // 강한 바람은 쌓인 눈의 표면을 조금씩 날려 보낸다.
+  erode(dt, windSpeed) {
+    const strength = Math.abs(windSpeed) - SURFACE.erosionWindSpeed;
+    if (strength <= 0 || Math.random() > strength * SURFACE.erosionPerSecond * dt * 10) return;
+    const x = randomBetween(0, this.floor.width);
+    if (this.floor.heightAt(x) < this.floor.settings.maxHeight * 0.25) return;
+    this.floor.remove(x, 10, 0.8);
+    this.snowfall.addLoose(x, this.floor.topAt(x) - 2, windSpeed, randomBetween(-70, -20));
+  }
+
+  draw(context) {
+    this.floor.draw(context, this.floorFill);
+    for (const icon of this.icons) icon.draw(context, '#f6faff');
+  }
+
+  get isEmpty() {
+    return this.floor.peak < 0.4 && this.icons.every(({ peak }) => peak < 0.4);
+  }
+}

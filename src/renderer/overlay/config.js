@@ -1,0 +1,103 @@
+// 렌더링과 물리의 조정값. 길이는 CSS 픽셀, 시간은 초 단위이다.
+
+export const FRAME = {
+  activeFps: 60,
+  backgroundFps: 30,
+  toleranceMs: 2,
+  maxStep: 0.05,
+};
+
+export const WIND = {
+  maxSpeed: 220,
+  // 주기가 서로 다른 파동을 더해 반복이 드러나지 않게 한다. [진동수, 비중]
+  waves: [[0.07, 0.55], [0.19, 0.3], [0.53, 0.15]],
+};
+
+export const SNOW = {
+  flakesPerMegapixel: 380,
+  maxFlakes: 1500,
+  maxLooseFlakes: 500,
+  minRadius: 1.2,
+  maxRadius: 4,
+  minFallSpeed: 32,
+  maxFallSpeed: 100,
+  swaySpeed: 16,
+  airDrag: 1.8,
+  gravity: 260,
+  iconLandingChance: 0.6,
+  depositPerRadiusSquared: 2.6,
+};
+
+export const RAIN = {
+  dropsPerMegapixel: 260,
+  maxDrops: 1200,
+  minSpeed: 750,
+  maxSpeed: 1250,
+  minLength: 9,
+  maxLength: 24,
+  depthLevels: 3,
+  maxSplashes: 240,
+  splashGravity: 620,
+  splashLifetime: 0.35,
+  meltPerDrop: 1.6,
+};
+
+export const CURSOR = {
+  radius: 55,
+  fastRadius: 130,
+  fastSpeed: 1600,
+  maxSpeed: 3500,
+  pushForce: 700,
+  dragForce: 5,
+  idleAfter: 0.08,
+  scatterSpeed: 350,
+  scatterRadius: 26,
+  scatterRate: 26,
+};
+
+export const FLOOR = {
+  columnWidth: 4,
+  maxHeight: 72,
+  maxSlope: 0.35,
+  depositRadius: 40,
+  grabMargin: 6,
+  minGrabHeight: 3,
+};
+
+export const ICON = {
+  columnWidth: 2,
+  maxHeight: 9,
+  maxSlope: 0.8,
+  depositRadius: 12,
+  slideChance: 0.25,
+  // Windows가 알려 주는 아이콘 영역에는 그림 둘레의 여백이 포함되어 있다.
+  topInset: 4,
+  sideInset: 1.5,
+};
+
+export const SURFACE = {
+  relaxRate: 14,
+  smoothRate: 0.5,
+  meltSpeed: 0.8,
+  erosionWindSpeed: 110,
+  erosionPerSecond: 0.05,
+};
+
+export const BALL = {
+  minRadius: 7,
+  maxRadius: 46,
+  maxCount: 10,
+  gatherRadius: 24,
+  gatherRate: 9,
+  rollGatherRate: 1.2,
+  gravity: 1500,
+  bounce: 0.22,
+  rollFriction: 0.9,
+  dragStiffness: 18,
+  maxThrowSpeed: 1800,
+  breakSpeed: 950,
+  slopeForce: 420,
+  cursorPush: 0.5,
+  rainShrinkPerSecond: 0.6,
+  sinkRatio: 0.18,
+};
