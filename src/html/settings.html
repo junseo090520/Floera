@@ -61,6 +61,14 @@
             <button type="button" data-step="1" aria-label="1분 늘리기">+</button>
           </div>
         </div>
+        <div class="row" data-weather="petals leaves">
+          <span class="text"><span id="truck-label">쓰레기차가 오는 간격</span><small>이 시간마다 와서 자루를 싣고 갑니다.</small></span>
+          <div class="stepper" role="group" aria-labelledby="truck-label" data-name="truckInterval" data-unit="분">
+            <button type="button" data-step="-1" aria-label="1분 줄이기">−</button>
+            <output aria-live="polite"></output>
+            <button type="button" data-step="1" aria-label="1분 늘리기">+</button>
+          </div>
+        </div>
         <label class="row">
           <span class="text">마우스 불<small data-weather="snow rain">쌓인 눈을 녹입니다. 켜면 눈을 잡을 수 없습니다.</small><small data-weather="petals leaves">쌓인 잎을 태웁니다. 켜면 잎을 담을 수 없습니다.</small></span>
           <input type="checkbox" role="switch" name="fireEnabled">

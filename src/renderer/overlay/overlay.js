@@ -10,6 +10,7 @@ import { Santa } from './santa/santa.js';
 import { Snowballs } from './snowballs.js';
 import { Snowfall } from './snowfall.js';
 import { Surfaces } from './surfaces.js';
+import { GarbageTruck } from './truck/garbageTruck.js';
 import { Wind } from './wind.js';
 
 const canvas = document.getElementById('scene');
@@ -23,6 +24,7 @@ const surfaces = new Surfaces(snowfall);
 const petals = new Foliage(PETAL, surfaces);
 const leaves = new Foliage(LEAF, surfaces);
 const sacks = new Sacks(surfaces, [petals, leaves]);
+const truck = new GarbageTruck(surfaces, [petals, leaves], sacks);
 const snowballs = new Snowballs(snowfall, surfaces);
 const fire = new Fire();
 const gifts = new Gifts(surfaces, snowballs);
@@ -41,7 +43,7 @@ function resize() {
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  for (const layer of [snowfall, rain, petals, leaves, sacks, snowballs, gifts, santa]) layer.resize(width, height, ratio);
+  for (const layer of [snowfall, rain, petals, leaves, sacks, truck, snowballs, gifts, santa]) layer.resize(width, height, ratio);
   surfaces.resize(width, height, ratio);
 }
 
@@ -64,6 +66,7 @@ function update(dt, now) {
   petals.update(dt, scene);
   leaves.update(dt, scene);
   sacks.update(dt, scene);
+  truck.update(dt, scene);
 }
 
 function draw() {
@@ -72,7 +75,8 @@ function draw() {
   if (!snowfall.isEmpty) snowfall.draw(context, settings);
   if (!surfaces.isEmpty) surfaces.draw(context);
   snowballs.draw(context);
-  // 자루의 아랫부분이 잎에 살짝 파묻혀 보이도록 더미보다 먼저 그린다.
+  // 쓰레기차와 자루의 아랫부분이 잎에 살짝 파묻혀 보이도록 더미보다 먼저 그린다.
+  if (!truck.isEmpty) truck.draw(context);
   if (!sacks.isEmpty) sacks.draw(context);
   if (!petals.isEmpty) petals.draw(context, settings);
   if (!leaves.isEmpty) leaves.draw(context, settings);

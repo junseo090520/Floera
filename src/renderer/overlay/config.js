@@ -357,6 +357,30 @@ export const SACK = {
   emptySeconds: 0.45,
 };
 
+// 자루를 거두어 가는 쓰레기차. 위치는 두 바퀴 사이의 바닥을 기준으로, 앞쪽과 아래쪽이 양수이다.
+export const TRUCK = {
+  length: 244,
+  wheels: [-62, 76],
+  wheelRadius: 18,
+  sinkDepth: 9,
+  minClearance: 190,
+  maxSpeed: 210,
+  acceleration: 150,
+  braking: 130,
+  crawlSpeed: 6,
+  stopTolerance: 1.5,
+  suspension: 7,
+  // 멈췄을 때 투입구와 자루 가운데 사이의 거리
+  pickupGap: 48,
+  loadSeconds: 1.15,
+  // 들어 올리는 데 쓰는 시간의 비율. 나머지는 투입구로 떨어지는 시간이다.
+  liftRatio: 0.72,
+  liftArc: 46,
+  hopper: { x: -103, lipY: -66, floorY: -32, lipScale: 0.52, floorScale: 0.34 },
+  pressSeconds: 0.9,
+  kickedPerSecond: 14,
+};
+
 export const PETAL = {
   shape: 'petal',
   weather: 'petals',

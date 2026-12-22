@@ -38,6 +38,18 @@ export class Sacks {
     return SACK.minScale + (1 - SACK.minScale) * fill;
   }
 
+  // 다 담겨서 바닥에 가만히 놓여 있는 자루들
+  listReady() {
+    return this.sacks.filter((sack) => (
+      sack !== this.held && sack.gatherLeft <= 0 && sack.emptying === 0 && sack.vy === 0
+      && !this.flying.some((leaf) => leaf.sack === sack)
+    ));
+  }
+
+  take(sack) {
+    this.sacks.splice(this.sacks.indexOf(sack), 1);
+  }
+
   // 나중에 만든 자루가 위에 보이므로 뒤에서부터 찾는다.
   findAt(x, y) {
     return this.sacks.findLast((sack) => {

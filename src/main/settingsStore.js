@@ -6,7 +6,7 @@ const path = require('node:path');
 const WEATHER_TYPES = ['snow', 'rain', 'petals', 'leaves'];
 const SWITCHES = ['enabled', 'fireEnabled'];
 
-// 단위: 눈사람은 단, 산타는 분, 나머지는 모두 퍼센트(%)
+// 단위: 눈사람은 단, 산타와 쓰레기차는 분, 나머지는 모두 퍼센트(%)
 const RANGES = {
   snowIntensity: { min: 5, max: 100 },
   rainIntensity: { min: 5, max: 100 },
@@ -20,6 +20,7 @@ const RANGES = {
   leafDepth: { min: 0, max: 100 },
   maxSnowmanTiers: { min: 2, max: 10 },
   santaInterval: { min: 1, max: 10 },
+  truckInterval: { min: 1, max: 10 },
 };
 
 const DEFAULTS = {
@@ -37,6 +38,7 @@ const DEFAULTS = {
   leafDepth: 7,
   maxSnowmanTiers: 5,
   santaInterval: 4,
+  truckInterval: 3,
   fireEnabled: false,
 };
 
