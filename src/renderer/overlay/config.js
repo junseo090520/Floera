@@ -101,3 +101,16 @@ export const BALL = {
   rainShrinkPerSecond: 0.6,
   sinkRatio: 0.18,
 };
+
+export const SNOWMAN = {
+  // 이 값보다 위쪽에서 닿아야 쌓인다. (0: 옆, 1: 바로 위)
+  stackSteepness: 0.7,
+  maxHeadRatio: 0.72,
+  neckRatio: 0.68,
+  settleRate: 11,
+  detailDuration: 0.6,
+  slideFriction: 6,
+  coalColor: '#2b3036',
+  noseColor: '#ee8434',
+  armColor: '#6b4a35',
+};
