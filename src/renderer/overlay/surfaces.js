@@ -14,8 +14,16 @@ export class Surfaces {
   }
 
   resize(width, height, context) {
+    this.height = height;
+    this.context = context;
     this.floor = new SnowSurface({ x: 0, baseY: height, width, rounded: false, settings: FLOOR });
-    this.floorFill = context.createLinearGradient(0, height - FLOOR.maxHeight, 0, height);
+    this.setFloorLimit(FLOOR.maxHeight);
+  }
+
+  setFloorLimit(maxHeight) {
+    this.floor.setMaxHeight(maxHeight);
+    this.depositScale = Math.max(1, Math.sqrt(maxHeight / FLOOR.maxHeight));
+    this.floorFill = this.context.createLinearGradient(0, this.height - maxHeight, 0, this.height);
     this.floorFill.addColorStop(0, '#ffffff');
     this.floorFill.addColorStop(1, '#d3e0f0');
   }
@@ -64,7 +72,7 @@ export class Surfaces {
       }
     }
     if (flake.x < 0 || flake.x > this.floor.width || flake.y < this.floor.topAt(flake.x)) return false;
-    this.floor.deposit(flake.x, area);
+    this.floor.deposit(flake.x, area * this.depositScale);
     return true;
   }
 
@@ -78,11 +86,13 @@ export class Surfaces {
     }
   }
 
-  update(dt, { cursor, wind, snowing }) {
+  update(dt, { settings, cursor, wind, snowing }) {
+    const floorLimit = (this.height * settings.snowDepth) / 100;
+    if (floorLimit !== this.floor.maxHeight) this.setFloorLimit(floorLimit);
     this.floor.update(dt);
     for (const icon of this.icons) icon.update(dt);
     if (!snowing) {
-      this.floor.melt(SURFACE.meltSpeed * dt);
+      this.floor.melt(SURFACE.meltSpeed * dt * Math.max(1, this.floor.peak / FLOOR.maxHeight));
       for (const icon of this.icons) icon.melt(SURFACE.meltSpeed * dt);
     }
     if (cursor.present && cursor.speed > CURSOR.scatterSpeed) this.scatter(dt, cursor);
@@ -115,14 +125,17 @@ export class Surfaces {
     const strength = Math.abs(windSpeed) - SURFACE.erosionWindSpeed;
     if (strength <= 0 || Math.random() > strength * SURFACE.erosionPerSecond * dt * 10) return;
     const x = randomBetween(0, this.floor.width);
-    if (this.floor.heightAt(x) < this.floor.settings.maxHeight * 0.25) return;
+    if (this.floor.heightAt(x) < FLOOR.minErosionHeight) return;
     this.floor.remove(x, 10, 0.8);
     this.snowfall.addLoose(x, this.floor.topAt(x) - 2, windSpeed, randomBetween(-70, -20));
   }
 
   draw(context) {
     this.floor.draw(context, this.floorFill);
-    for (const icon of this.icons) icon.draw(context, '#f6faff');
+    for (const icon of this.icons) {
+      const isBuried = this.floor.topAt(icon.x + icon.width / 2) < icon.baseY;
+      if (!isBuried) icon.draw(context, '#f6faff');
+    }
   }
 
   get isEmpty() {

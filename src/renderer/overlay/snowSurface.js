@@ -12,23 +12,25 @@ export class SnowSurface {
     this.settings = settings;
     this.columnWidth = settings.columnWidth;
     this.heights = new Float32Array(Math.max(3, Math.ceil(width / settings.columnWidth) + 1));
-    this.capacity = this.createCapacity();
+    this.phases = [randomBetween(0, 6.28), randomBetween(0, 6.28), randomBetween(0, 6.28)];
+    this.setMaxHeight(settings.maxHeight);
     this.peak = 0;
   }
 
   // 위치마다 쌓일 수 있는 두께를 다르게 해 평평하지 않은 눈더미를 만든다.
-  createCapacity() {
-    const phases = [randomBetween(0, 6.28), randomBetween(0, 6.28), randomBetween(0, 6.28)];
-    return this.heights.map((_, index) => {
+  setMaxHeight(maxHeight) {
+    const { phases } = this;
+    this.maxHeight = maxHeight;
+    this.capacity = this.heights.map((_, index) => {
       if (this.rounded) {
         const offset = (index / (this.heights.length - 1)) * 2 - 1;
-        return this.settings.maxHeight * Math.sqrt(1 - offset * offset);
+        return maxHeight * Math.sqrt(1 - offset * offset);
       }
       const x = index * this.columnWidth;
       const wave = Math.sin(x / 210 + phases[0]) * 0.5
         + Math.sin(x / 83 + phases[1]) * 0.3
         + Math.sin(x / 31 + phases[2]) * 0.2;
-      return this.settings.maxHeight * (0.72 + wave * 0.28);
+      return maxHeight - Math.min(maxHeight * 0.28, this.settings.maxUnevenness) * (1 - wave);
     });
   }
 
@@ -94,6 +96,7 @@ export class SnowSurface {
   update(dt) {
     const { heights } = this;
     const maxStep = this.settings.maxSlope * this.columnWidth;
+    const excessMelt = Math.min(1, SURFACE.excessMeltRate * dt);
     const rate = Math.min(0.5, SURFACE.relaxRate * dt);
     const smoothing = Math.min(0.25, SURFACE.smoothRate * dt);
     this.peak = 0;
@@ -106,7 +109,8 @@ export class SnowSurface {
         heights[index - 1] += moved;
       }
       // 아이콘 위의 눈은 가장자리로 갈수록 얇아지는 둥근 모양을 유지한다.
-      if (this.rounded) heights[index] = Math.min(heights[index], this.capacity[index]);
+      const overflow = heights[index] - this.capacity[index];
+      if (overflow > 0) heights[index] -= this.rounded ? overflow : overflow * excessMelt;
       if (heights[index] > this.peak) this.peak = heights[index];
     }
   }

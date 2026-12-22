@@ -79,7 +79,8 @@ export class Snowballs {
 
   isSnowPile(x, y) {
     const { floor } = this.surfaces;
-    return floor.heightAt(x) >= FLOOR.minGrabHeight && y >= floor.topAt(x) - FLOOR.grabMargin;
+    const depth = y - floor.topAt(x);
+    return floor.heightAt(x) >= FLOOR.minGrabHeight && depth >= -FLOOR.grabMargin && depth <= FLOOR.grabDepth;
   }
 
   // 아이콘 위에서는 항상 아이콘 클릭이 우선한다.

@@ -1,8 +1,9 @@
 // 설정 창: 필요할 때만 만들고, 닫으면 메모리에서 해제한다.
-const { BrowserWindow } = require('electron');
+const { BrowserWindow, screen } = require('electron');
 const path = require('node:path');
 
-const WINDOW_SIZE = { width: 400, height: 620 };
+const WINDOW_SIZE = { width: 400, height: 660 };
+const SCREEN_MARGIN = 60;
 
 let window = null;
 
@@ -13,7 +14,9 @@ function open() {
     return;
   }
   window = new BrowserWindow({
-    ...WINDOW_SIZE,
+    width: WINDOW_SIZE.width,
+    // 작은 화면에서는 창을 줄이고 내용을 스크롤한다.
+    height: Math.min(WINDOW_SIZE.height, screen.getPrimaryDisplay().workAreaSize.height - SCREEN_MARGIN),
     useContentSize: true,
     show: false,
     resizable: false,

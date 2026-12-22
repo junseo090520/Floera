@@ -57,11 +57,16 @@ export const CURSOR = {
 
 export const FLOOR = {
   columnWidth: 4,
+  // 적설 한계의 기준값. 실제 한계는 설정에 따라 바뀌고, 한계가 높을수록 더 빨리 쌓인다.
   maxHeight: 72,
+  maxUnevenness: 20,
   maxSlope: 0.35,
   depositRadius: 40,
   grabMargin: 6,
   minGrabHeight: 3,
+  // 눈이 높이 쌓여도 바탕화면 클릭을 막지 않도록 표면 가까이에서만 눈을 잡는다.
+  grabDepth: 72,
+  minErosionHeight: 18,
 };
 
 export const ICON = {
@@ -79,6 +84,8 @@ export const SURFACE = {
   relaxRate: 14,
   smoothRate: 0.5,
   meltSpeed: 0.8,
+  // 설정에서 한계를 낮췄을 때 넘친 눈이 줄어드는 속도
+  excessMeltRate: 1.5,
   erosionWindSpeed: 110,
   erosionPerSecond: 0.05,
 };

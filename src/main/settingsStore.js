@@ -12,6 +12,7 @@ const RANGES = {
   particleSize: { min: 50, max: 200 },
   fallSpeed: { min: 50, max: 200 },
   windStrength: { min: 0, max: 100 },
+  snowDepth: { min: 0, max: 100 },
   maxSnowmanTiers: { min: 2, max: 10 },
 };
 
@@ -23,6 +24,7 @@ const DEFAULTS = {
   particleSize: 100,
   fallSpeed: 100,
   windStrength: 30,
+  snowDepth: 7,
   maxSnowmanTiers: 5,
 };
 
