@@ -131,9 +131,6 @@ export const SNOWMAN = {
   settleRate: 11,
   detailDuration: 0.6,
   slideFriction: 6,
-  coalColor: '#2b3036',
-  noseColor: '#ee8434',
-  armColor: '#6b4a35',
 };
 
 export const FIRE = {
@@ -208,4 +205,18 @@ export const PAINT = {
   maxFluff: 9,
   capFluffStep: 3,
   idleRepaintFrames: 4,
+};
+
+export const SNOWMAN_LOOK = {
+  coalColor: '#2a2e38',
+  noseColor: '#f58a3c',
+  armColor: '#7a5540',
+  cheekColor: 'rgba(255, 138, 150, 0.5)',
+  knitColor: '#dd5a5f',
+  knitShadeColor: '#c2484f',
+  knitLightColor: '#fbe9dd',
+  pomColor: '#fffaf5',
+  pomShadeColor: '#eed9cd',
+  blinkInterval: 4.3,
+  blinkDuration: 0.22,
 };

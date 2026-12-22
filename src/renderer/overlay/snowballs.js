@@ -1,8 +1,9 @@
 import { BALL, FIRE, FLOOR, SNOWMAN } from './config.js';
 import { clamp, randomBetween } from './random.js';
 import {
-  drawSnowman, getStackResult, isAbove, isSnowman, resizeUpper, settle, shrinkTier, stack, tierRadius, tierY, topTier,
+  getStackResult, isAbove, isSnowman, resizeUpper, settle, shrinkTier, stack, tierRadius, tierY, topTier,
 } from './snowman.js';
+import { drawSnowman } from './snowmanPainter.js';
 
 const SPRITE_SIZE = 128;
 
