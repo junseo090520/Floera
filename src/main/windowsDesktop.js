@@ -34,6 +34,7 @@ const HWND_TOP = 0;
 const SWP_KEEP_BOUNDS_NO_ACTIVATE = 0x0001 | 0x0002 | 0x0010; // NOSIZE | NOMOVE | NOACTIVATE
 const LVM_GETITEMCOUNT = 0x1004;
 const LVM_GETITEMRECT = 0x100e;
+const LVIR_BOUNDS = 0;
 const LVIR_ICON = 1;
 const SMTO_ABORTIFHUNG = 0x0002;
 const MESSAGE_TIMEOUT_MS = 100;
@@ -96,9 +97,10 @@ function sendMessage(hwnd, message, wParam, lParam) {
   return succeeded ? Number(result[0]) : 0;
 }
 
-// 아이콘 그림 영역을 물리 픽셀 화면 좌표로 반환한다. 아이콘이 숨겨져 있으면 빈 배열이다.
+// 아이콘의 그림 영역(image)과 이름까지 포함해 클릭되는 영역(bounds)을 물리 픽셀 화면 좌표로 반환한다.
+// 아이콘이 숨겨져 있으면 빈 배열이다.
 // 목록은 explorer.exe가 소유하므로, 결과를 받을 16바이트 버퍼를 그 프로세스에 잠시 할당한다.
-function readIconRects() {
+function readIcons() {
   const iconList = findDesktop()?.iconList;
   if (!iconList || !IsWindowVisible(iconList)) return [];
   const count = sendMessage(iconList, LVM_GETITEMCOUNT, 0, 0);
@@ -109,30 +111,40 @@ function readIconRects() {
   const process = OpenProcess(PROCESS_VM_ACCESS, 0, processId[0]);
   if (!process) return [];
   const remoteRect = VirtualAllocEx(process, 0, RECT_SIZE, MEM_COMMIT_RESERVE, PAGE_READWRITE);
-  const rects = [];
+  const icons = [];
   try {
     if (!remoteRect) return [];
     const origin = { x: 0, y: 0 };
     ClientToScreen(iconList, origin);
     const buffer = Buffer.alloc(RECT_SIZE);
-    for (let index = 0; index < count; index++) {
-      buffer.writeInt32LE(LVIR_ICON, 0);
-      if (!WriteProcessMemory(process, remoteRect, buffer, RECT_SIZE, null)) break;
-      if (!sendMessage(iconList, LVM_GETITEMRECT, index, remoteRect)) continue;
-      if (!ReadProcessMemory(process, remoteRect, buffer, RECT_SIZE, null)) break;
+    const readRect = (index, part) => {
+      buffer.writeInt32LE(part, 0);
+      if (!WriteProcessMemory(process, remoteRect, buffer, RECT_SIZE, null)) return null;
+      if (!sendMessage(iconList, LVM_GETITEMRECT, index, remoteRect)) return null;
+      if (!ReadProcessMemory(process, remoteRect, buffer, RECT_SIZE, null)) return null;
       const left = buffer.readInt32LE(0);
       const top = buffer.readInt32LE(4);
-      const cellWidth = buffer.readInt32LE(8) - left;
-      const height = buffer.readInt32LE(12) - top;
-      // 반환된 폭은 격자 칸의 폭이다. 아이콘 그림은 정사각형이며 칸의 가운데에 있다.
-      const width = Math.min(cellWidth, height);
-      rects.push({ x: origin.x + left + (cellWidth - width) / 2, y: origin.y + top, width, height });
+      return {
+        x: origin.x + left,
+        y: origin.y + top,
+        width: buffer.readInt32LE(8) - left,
+        height: buffer.readInt32LE(12) - top,
+      };
+    };
+    for (let index = 0; index < count; index++) {
+      const cell = readRect(index, LVIR_ICON);
+      const bounds = readRect(index, LVIR_BOUNDS);
+      if (!cell || !bounds) continue;
+      // LVIR_ICON의 폭은 격자 칸의 폭이다. 아이콘 그림은 정사각형이며 칸의 가운데에 있다.
+      const size = Math.min(cell.width, cell.height);
+      const image = { x: cell.x + (cell.width - size) / 2, y: cell.y, width: size, height: cell.height };
+      icons.push({ image, bounds });
     }
   } finally {
     if (remoteRect) VirtualFreeEx(process, remoteRect, 0, MEM_RELEASE);
     CloseHandle(process);
   }
-  return rects;
+  return icons;
 }
 
-module.exports = { toHwnd, placeAboveDesktop, isDesktopAt, isDesktopFocused, readIconRects };
+module.exports = { toHwnd, placeAboveDesktop, isDesktopAt, isDesktopFocused, readIcons };

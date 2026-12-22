@@ -129,12 +129,16 @@ function checkIcons() {
   if (settings.weather !== 'snow') return;
   const visible = overlays.filter(({ ready, renderMode }) => ready && renderMode !== 'paused');
   if (visible.length === 0) return;
-  const rects = desktop.readIconRects().map((rect) => screen.screenToDipRect(null, rect));
+  const desktopIcons = desktop.readIcons();
   for (const overlay of visible) {
     const area = overlay.display.workArea;
-    const icons = rects
-      .map((rect) => ({ ...rect, x: rect.x - area.x, y: rect.y - area.y }))
-      .filter(({ x, y, width, height }) => x + width > 0 && y + height > 0 && x < area.width && y < area.height);
+    const toLocal = (rect) => {
+      const local = screen.screenToDipRect(null, rect);
+      return { ...local, x: local.x - area.x, y: local.y - area.y };
+    };
+    const icons = desktopIcons
+      .map(({ image, bounds }) => ({ image: toLocal(image), bounds: toLocal(bounds) }))
+      .filter(({ bounds: { x, y, width, height } }) => x + width > 0 && y + height > 0 && x < area.width && y < area.height);
     const iconsJson = JSON.stringify(icons);
     if (iconsJson === overlay.iconsJson) continue;
     overlay.iconsJson = iconsJson;
@@ -202,7 +206,7 @@ function start() {
   for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
     screen.on(event, () => running && scheduleRebuild());
   }
-  // 커서가 눈더미나 눈덩이 위에 있을 때만 클릭을 받고, 그 외에는 바탕화면으로 통과시킨다.
+  // 커서가 눈더미, 눈덩이, 눈에 덮인 아이콘 위에 있을 때만 클릭을 받고, 그 외에는 바탕화면으로 통과시킨다.
   ipcMain.on('overlay:set-interactive', (event, interactive) => {
     const overlay = overlays.find(({ window }) => !window.isDestroyed() && window.webContents === event.sender);
     if (!overlay) return;

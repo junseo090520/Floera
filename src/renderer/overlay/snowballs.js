@@ -85,14 +85,16 @@ export class Snowballs {
     return floor.heightAt(x) >= FLOOR.minGrabHeight && depth >= -FLOOR.grabMargin && depth <= FLOOR.grabDepth;
   }
 
-  // 아이콘 위에서는 항상 아이콘 클릭이 우선한다.
-  canGrab(x, y) {
-    if (this.isFireOn) return false;
-    if (this.surfaces.isOverIcon(x, y)) return false;
+  // 바탕화면 대신 이 창이 클릭을 받아야 하는 지점인지 확인한다.
+  // 눈에 덮인 아이콘은 클릭되지 않게 막고, 보이는 아이콘은 항상 클릭이 우선한다.
+  capturesPointer(x, y) {
+    if (this.surfaces.isBuriedIcon(x, y)) return true;
+    if (this.isFireOn || this.surfaces.isOverIcon(x, y)) return false;
     return this.ballAt(x, y) !== null || this.isSnowPile(x, y);
   }
 
   press(x, y) {
+    if (this.isFireOn) return;
     this.pointer.x = x;
     this.pointer.y = y;
     this.held = this.ballAt(x, y);

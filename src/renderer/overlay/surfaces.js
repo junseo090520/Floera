@@ -11,7 +11,7 @@ export class Surfaces {
   constructor(snowfall) {
     this.snowfall = snowfall;
     this.icons = [];
-    this.iconRects = [];
+    this.iconBounds = [];
     this.floor = null;
     this.painter = new SnowPainter();
     this.disturbedFor = Infinity;
@@ -30,10 +30,10 @@ export class Surfaces {
   }
 
   // 움직이지 않은 아이콘의 눈은 유지하고, 옮겨진 아이콘의 눈은 털어낸다.
-  setIcons(rects) {
+  setIcons(icons) {
     const previous = new Map(this.icons.map((surface) => [surface.key, surface]));
-    this.iconRects = rects;
-    this.icons = rects.map((rect) => {
+    this.iconBounds = icons.map(({ bounds }) => bounds);
+    this.icons = icons.map(({ image: rect }) => {
       const key = iconKey(rect);
       const existing = previous.get(key);
       if (existing) {
@@ -57,7 +57,12 @@ export class Surfaces {
   }
 
   isOverIcon(x, y) {
-    return this.iconRects.some((rect) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height);
+    return this.iconBounds.some((rect) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height);
+  }
+
+  // 아이콘의 이 지점이 쌓인 눈에 덮여 보이지 않는지 확인한다. 불로 녹은 구멍으로 보이는 곳은 제외한다.
+  isBuriedIcon(x, y) {
+    return this.isOverIcon(x, y) && y > this.floor.topAt(x) && !this.floor.isHollowAt(x, y);
   }
 
   // 눈송이가 이번 프레임에 표면에 닿았으면 쌓고 true를 반환한다.

@@ -80,9 +80,9 @@ function updateLoop() {
   }
 }
 
-// 잡을 수 있는 눈 위에 커서가 있을 때만 창이 클릭을 받도록 요청한다.
+// 잡을 수 있는 눈이나 눈에 덮인 아이콘 위에 커서가 있을 때만 창이 클릭을 받도록 요청한다.
 function updateInteractive() {
-  const next = snowballs.held !== null || (cursor.present && snowballs.canGrab(cursor.x, cursor.y));
+  const next = snowballs.held !== null || (cursor.present && snowballs.capturesPointer(cursor.x, cursor.y));
   if (next === interactive) return;
   interactive = next;
   window.floera.setInteractive(interactive);
