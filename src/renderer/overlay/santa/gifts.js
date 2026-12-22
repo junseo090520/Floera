@@ -1,6 +1,7 @@
 import { ACCESSORY_KINDS, createAccessory, drawItem } from '../accessories/accessories.js';
 import { GIFT } from '../config.js';
 import { clamp, randomBetween } from '../random.js';
+import { nearestNeck } from '../snowman.js';
 import { drawBox, drawParachute } from './giftPainter.js';
 
 const BOX_COLORS = [
@@ -91,7 +92,7 @@ export class Gifts {
   setTarget(snowman) {
     if (this.target) this.target.tryOn = null;
     this.target = snowman;
-    if (snowman) snowman.tryOn = this.held.accessory;
+    if (snowman) snowman.tryOn = { accessory: this.held.accessory, neckTier: nearestNeck(snowman, this.held.y) };
   }
 
   release() {
@@ -102,7 +103,7 @@ export class Gifts {
     this.held = null;
     if (!target || !this.snowballs.balls.includes(target)) return;
     this.items.splice(this.items.indexOf(held), 1);
-    this.snowballs.dress(target, held.accessory);
+    this.snowballs.dress(target, held.accessory, nearestNeck(target, held.y));
     this.burst(held.x, held.y, 10);
   }
 

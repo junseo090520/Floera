@@ -153,9 +153,15 @@ export class Snowballs {
     }) ?? null;
   }
 
-  // 같은 자리에 이미 착용한 장신구가 있으면 벗겨서 내려놓는다.
-  dress(snowman, accessory) {
+  // 같은 자리에 이미 착용한 장신구가 있으면 벗겨서 내려놓는다. 목에 하는 장신구는 neckTier의 목에 두른다.
+  dress(snowman, accessory, neckTier) {
     const slot = getSlot(accessory);
+    if (slot === 'neck') {
+      const sphere = snowman.upper[neckTier - 1];
+      this.dropNeck(snowman, sphere);
+      sphere.neck = accessory;
+      return;
+    }
     this.undress(snowman, slot);
     snowman.wear[slot] = accessory;
   }
@@ -168,7 +174,15 @@ export class Snowballs {
     this.onUndress(accessory, ball.x, tierY(ball, head) - tierRadius(ball, head));
   }
 
+  // 목에 두른 장신구를 떨어뜨린다. sphere는 이미 눈사람에서 빠진 눈덩이여도 된다.
+  dropNeck(ball, sphere) {
+    if (!sphere.neck) return;
+    this.onUndress(sphere.neck, ball.x, ball.y + sphere.offsetY);
+    sphere.neck = null;
+  }
+
   undressAll(ball) {
+    for (const sphere of ball.upper) this.dropNeck(ball, sphere);
     for (const slot of Object.keys(ball.wear)) this.undress(ball, slot);
   }
 
@@ -358,10 +372,12 @@ export class Snowballs {
         const radius = tierRadius(ball, tier);
         if (Math.hypot(ball.x - x, tierY(ball, tier) - y) > radius + FIRE.radius * FIRE.flakeMeltRatio) continue;
         melted += 2 * Math.PI * radius * amount;
+        const spheres = [...ball.upper];
         if (!shrinkTier(ball, tier, amount)) {
           this.remove(ball);
           break;
         }
+        for (const sphere of spheres) if (!ball.upper.includes(sphere)) this.dropNeck(ball, sphere);
       }
     }
     return melted;
@@ -374,7 +390,9 @@ export class Snowballs {
       this.crumble(lower);
       return;
     }
-    const { offsetY, radius } = lower.upper.pop();
+    const top = lower.upper.pop();
+    const { offsetY, radius } = top;
+    this.dropNeck(lower, top);
     this.snowfall.burst(lower.x, lower.y + offsetY, Math.round(radius * 2), 110, { mass: areaOf(radius) });
   }
 

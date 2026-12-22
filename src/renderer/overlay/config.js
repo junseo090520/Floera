@@ -130,6 +130,8 @@ export const SNOWMAN = {
   rollOffSpeed: 130,
   crushSlowdown: 0.4,
   neckRatio: 0.68,
+  // 장신구를 두르는 목의 높이. 목 위 눈덩이의 중심에서 아래로 잰 비율이다.
+  neckHeight: 0.85,
   // 장신구를 이 배율의 반지름 안에 놓으면 입혀진다.
   dressReach: 1.3,
   settleRate: 11,

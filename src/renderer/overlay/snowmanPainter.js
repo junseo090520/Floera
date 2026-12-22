@@ -89,7 +89,7 @@ function getEyeOpenness(snowman) {
 }
 
 // 맨 위 단에는 얼굴을, 바로 아래 단에는 팔을, 머리를 뺀 모든 단에는 단추를 그린다.
-// 착용한 장신구(wear)와, 끌고 와서 미리 대 보는 장신구(tryOn)를 함께 그린다.
+// 착용한 장신구(wear, neck)와, 끌고 와서 미리 대 보는 장신구(tryOn)를 함께 그린다.
 // drawSphere(x, y, radius)는 눈덩이 한 개를 그리는 함수이다.
 export function drawSnowman(context, snowman, drawSphere) {
   const head = topTier(snowman);
@@ -103,7 +103,12 @@ export function drawSnowman(context, snowman, drawSphere) {
   };
 
   const wear = { ...snowman.wear };
-  if (snowman.tryOn) wear[getSlot(snowman.tryOn)] = snowman.tryOn;
+  const necks = [null, ...snowman.upper.map(({ neck }) => neck)];
+  if (snowman.tryOn) {
+    const { accessory, neckTier } = snowman.tryOn;
+    if (getSlot(accessory) === 'neck') necks[Math.min(neckTier, head)] = accessory;
+    else wear[getSlot(accessory)] = accessory;
+  }
   drawDetail(head - 1, (target, radius) => drawArms(target, radius, Boolean(wear.hands)));
   drawSphere(snowman.x, snowman.y, snowman.radius);
   for (const { radius, offsetY, shiftX, shiftY } of snowman.upper) {
@@ -112,9 +117,9 @@ export function drawSnowman(context, snowman, drawSphere) {
   // 새로 쌓은 단의 단추만 서서히 나타나고, 그 아래 단의 단추는 그대로 유지한다.
   for (let tier = 0; tier < head - 1; tier++) drawDetail(tier, drawButtons, 1);
   drawDetail(head - 1, drawButtons);
+  for (let tier = 1; tier <= head; tier++) drawDetail(tier, (target, radius) => drawWorn(target, necks[tier], radius), 1);
   const openness = getEyeOpenness(snowman);
   drawDetail(head, (target, radius) => {
-    drawWorn(target, wear.neck, radius);
     drawFace(target, radius, openness);
     drawWorn(target, wear.face, radius);
     drawWorn(target, wear.head, radius);

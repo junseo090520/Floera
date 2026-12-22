@@ -2,10 +2,22 @@ import { FIRE, SNOWMAN } from './config.js';
 
 // 눈사람은 위에 다른 눈덩이(upper)가 쌓인 눈덩이다. x, y, radius는 맨 아래 몸통을 가리킨다.
 // 단 번호(tier)는 몸통이 0이고, upper[0]이 1단이다. offsetY는 몸통 중심에서 떨어진 거리이다.
+// 눈덩이가 맞닿은 목마다 장신구를 하나씩 두를 수 있고, 목 바로 위 눈덩이의 neck에 담긴다.
 export const isSnowman = (ball) => ball.upper.length > 0;
 export const topTier = (ball) => ball.upper.length;
 export const tierY = (ball, tier) => (tier === 0 ? ball.y : ball.y + ball.upper[tier - 1].offsetY);
 export const tierRadius = (ball, tier) => (tier === 0 ? ball.radius : ball.upper[tier - 1].radius);
+
+const neckY = (ball, tier) => tierY(ball, tier) + tierRadius(ball, tier) * SNOWMAN.neckHeight;
+
+// 높이가 y에 가장 가까운 목을 찾아, 그 목 바로 위의 단 번호를 반환한다.
+export function nearestNeck(snowman, y) {
+  let nearest = 1;
+  for (let tier = 2; tier <= topTier(snowman); tier++) {
+    if (Math.abs(neckY(snowman, tier) - y) < Math.abs(neckY(snowman, nearest) - y)) nearest = tier;
+  }
+  return nearest;
+}
 
 // 공중에 있는 눈덩이나 눈사람이 바닥에 놓인 눈덩이나 눈사람의 꼭대기 위에 있는지 확인한다. 옆에서 닿은 경우는 제외한다.
 export function isAbove(ball, target) {
@@ -40,6 +52,7 @@ export function stack(ball, target) {
     target.upper.push({
       radius,
       offsetY,
+      neck: shift?.neck ?? null,
       shiftX: ball.x + (shift?.shiftX ?? 0) - target.x,
       shiftY: tierY(ball, tier) + (shift?.shiftY ?? 0) - (target.y + offsetY),
     });
