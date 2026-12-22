@@ -78,6 +78,7 @@ function draw() {
   // 쓰레기차와 자루의 아랫부분이 잎에 살짝 파묻혀 보이도록 더미보다 먼저 그린다.
   if (!truck.isEmpty) truck.draw(context);
   if (!sacks.isEmpty) sacks.draw(context);
+  if (!truck.isEmpty) truck.drawCrew(context);
   if (!petals.isEmpty) petals.draw(context, settings);
   if (!leaves.isEmpty) leaves.draw(context, settings);
   if (!sacks.isEmpty) sacks.drawFlying(context);

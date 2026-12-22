@@ -374,13 +374,50 @@ export const TRUCK = {
   suspension: 7,
   // 멈췄을 때 투입구와 자루 가운데 사이의 거리
   pickupGap: 48,
-  loadSeconds: 1.15,
-  // 들어 올리는 데 쓰는 시간의 비율. 나머지는 투입구로 떨어지는 시간이다.
-  liftRatio: 0.72,
-  liftArc: 46,
+  // 이 거리 안에 모인 자루는 한 번 멈춰서 모두 나른다.
+  collectSpan: 460,
+  reachMargin: 40,
+  door: { x: 72, y: -24 },
+  // 자루를 던져 넣을 때 사람이 서는 자리
+  tossX: -166,
+  loadSeconds: 0.75,
+  // 투입구 위까지 날아가는 시간의 비율. 나머지는 안으로 떨어지는 시간이다.
+  liftRatio: 0.6,
+  liftArc: 22,
   hopper: { x: -103, lipY: -66, floorY: -32, lipScale: 0.52, floorScale: 0.34 },
   pressSeconds: 0.9,
   kickedPerSecond: 14,
+};
+
+// 자루를 나르는 사람들. 길이는 발밑을 기준으로 한다.
+export const CREW = {
+  // 한곳에 모인 자루가 이만큼이면 운전사도 내린다.
+  sacksForTwo: 2,
+  exitDelay: 0.7,
+  exitSeconds: 0.5,
+  hopHeight: 9,
+  walkSpeed: 135,
+  carrySpeed: 95,
+  // 한 걸음의 길이
+  stride: 13,
+  footing: 14,
+  sinkDepth: 5,
+  spacing: 24,
+  liftSeconds: 0.8,
+  // 허리를 숙여 자루를 잡는 때 (0~1)
+  gripAt: 0.4,
+  // 자루를 품에 안아 자루가 앞에 보이는 때 (0~1)
+  embraceAt: 0.72,
+  // 자루 옆에 서는 거리. 자루 폭의 절반에 대한 비율이다.
+  gripDistance: 1.05,
+  tossSeconds: 0.55,
+  releaseAt: 0.45,
+  // 자루는 들어 올리면서 이 크기로 줄어든다.
+  carryScale: 0.55,
+  hold: { x: 24, y: -20 },
+  raise: { x: 6, y: 26 },
+  bowAngle: 0.75,
+  leanAngle: 0.1,
 };
 
 export const PETAL = {

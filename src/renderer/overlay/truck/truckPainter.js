@@ -1,9 +1,12 @@
 // 오른쪽을 보고 선 쓰레기차. 두 바퀴 사이의 바닥이 (0, 0)이고 위쪽이 음수이다.
 import { TRUCK } from '../config.js';
+import { drawHead, ROLE_COLORS } from './crewPainter.js';
 
 const COLORS = {
   box: '#4f9d6b', boxLight: '#67b583', boxDark: '#35754d', rib: 'rgba(24, 66, 42, 0.28)', cab: '#f4efe2', cabDark: '#d5ccb6', window: '#a9d3e4', windowShine: 'rgba(255, 255, 255, 0.55)', chassis: '#3a4048', tire: '#2b2f36', hub: '#c9ced4', inside: '#1f2a25', beacon: '#ffb02e', emblem: '#f4efe2',
 };
+// 차창 안에서 앉은 자리
+const SEATS = { helper: 66, driver: 83 };
 const HOPPER_TOP = -116;
 const HOPPER_LIP = -64;
 
@@ -27,14 +30,14 @@ export function drawTruckBack(context) {
   fillPath(context, COLORS.inside, [[-84, HOPPER_TOP], [-118, HOPPER_TOP + 6], [-122, HOPPER_LIP + 6], [-84, HOPPER_LIP + 10]]);
 }
 
-export function drawTruckFront(context, { time, wheelAngle, press, speed }) {
+export function drawTruckFront(context, { time, wheelAngle, press, speed, aboard }) {
   const shake = Math.sin(time * 38) * 0.5 + (speed > 0 ? Math.sin(time * 13) * 0.6 : 0);
   fillRounded(context, COLORS.chassis, -112, -32, 222, 12, 3);
   context.save();
   context.translate(0, shake);
   drawHopper(context, press);
   drawBox(context);
-  drawCab(context);
+  drawCab(context, aboard);
   drawBeacon(context, time);
   context.restore();
   for (const x of TRUCK.wheels) drawWheel(context, x, wheelAngle);
@@ -94,7 +97,7 @@ function drawEmblem(context, x, y) {
   context.restore();
 }
 
-function drawCab(context) {
+function drawCab(context, aboard) {
   fillPath(context, COLORS.cabDark, [[42, -98], [50, -98], [50, -26], [42, -26]]);
   context.beginPath();
   context.moveTo(48, -26);
@@ -108,7 +111,7 @@ function drawCab(context) {
   context.closePath();
   context.fillStyle = COLORS.cab;
   context.fill();
-  drawWindow(context);
+  drawWindow(context, aboard);
   context.strokeStyle = 'rgba(90, 80, 60, 0.35)';
   context.lineWidth = 1.4;
   context.strokeRect(57, -60, 30, 30);
@@ -117,7 +120,7 @@ function drawCab(context) {
   fillRounded(context, COLORS.chassis, 100, -32, 19, 8, 3);
 }
 
-function drawWindow(context) {
+function drawWindow(context, aboard) {
   context.save();
   context.beginPath();
   context.moveTo(58, -94);
@@ -129,21 +132,11 @@ function drawWindow(context) {
   context.fillStyle = COLORS.window;
   context.fill();
   context.clip();
-  // 모자를 쓴 운전사
-  context.fillStyle = '#f0c49a';
-  context.beginPath();
-  context.arc(76, -77, 7.5, 0, Math.PI * 2);
-  context.fill();
-  fillRounded(context, '#e58a35', 66, -71, 20, 12, 5);
-  context.fillStyle = COLORS.boxDark;
-  context.beginPath();
-  context.arc(76, -79, 7.8, Math.PI, 0);
-  context.fill();
-  fillRounded(context, COLORS.boxDark, 76, -80, 13, 2.6, 1.3);
-  context.fillStyle = '#2b2f36';
-  context.beginPath();
-  context.arc(80, -75.5, 1.1, 0, Math.PI * 2);
-  context.fill();
+  for (const role of aboard) {
+    const x = SEATS[role];
+    fillRounded(context, ROLE_COLORS[role].vest, x - 9, -71, 18, 12, 5);
+    drawHead(context, ROLE_COLORS[role], x, -78, 7);
+  }
   fillPath(context, COLORS.windowShine, [[59, -94], [65, -94], [59, -78]]);
   context.restore();
 }
