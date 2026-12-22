@@ -7,19 +7,21 @@ export const topTier = (ball) => ball.upper.length;
 export const tierY = (ball, tier) => (tier === 0 ? ball.y : ball.y + ball.upper[tier - 1].offsetY);
 export const tierRadius = (ball, tier) => (tier === 0 ? ball.radius : ball.upper[tier - 1].radius);
 
-// 공중에 있는 눈덩이가 바닥에 놓인 눈덩이나 눈사람의 꼭대기 위에 있는지 확인한다. 옆에서 닿은 경우는 제외한다.
+// 공중에 있는 눈덩이나 눈사람이 바닥에 놓인 눈덩이나 눈사람의 꼭대기 위에 있는지 확인한다. 옆에서 닿은 경우는 제외한다.
 export function isAbove(ball, target) {
-  if (isSnowman(ball) || ball.grounded || !target.grounded) return false;
+  if (ball.grounded || !target.grounded) return false;
   const height = tierY(target, topTier(target)) - ball.y;
   const distance = Math.hypot(target.x - ball.x, height) || 1;
   return height / distance > SNOWMAN.stackSteepness;
 }
 
 // 꼭대기 눈덩이보다 작거나 같으면 쌓이고, 클수록 꼭대기 눈덩이가 버티지 못한다.
+// 눈사람을 올릴 때는 맨 아래 몸통의 크기로 비교하고, 합친 단수가 최대 단수를 넘으면 쌓이지 않는다.
 export function getStackResult(ball, target, maxTiers) {
   const ratio = ball.radius / tierRadius(target, topTier(target));
   if (ratio >= SNOWMAN.crushRatio) return 'crush';
-  const isFull = topTier(target) + 1 >= maxTiers;
+  const tierCount = topTier(target) + 1 + topTier(ball) + 1;
+  const isFull = tierCount > maxTiers;
   return ratio > SNOWMAN.maxStackRatio || isFull ? 'rollOff' : 'combine';
 }
 
@@ -28,18 +30,24 @@ const offsetAbove = (target, tier, radius) => (
   tierY(target, tier) - target.y - tierRadius(target, tier) - radius * SNOWMAN.neckRatio
 );
 
+// 올린 눈덩이나 눈사람의 모든 단을 아래에서부터 차례로 옮겨 쌓는다.
 export function stack(ball, target) {
-  const offsetY = offsetAbove(target, topTier(target), ball.radius);
-  // 놓인 위치에서 제자리로 부드럽게 내려앉도록 차이(shift)를 기억해 두고 줄여 나간다.
-  target.upper.push({
-    radius: ball.radius,
-    offsetY,
-    shiftX: ball.x - target.x,
-    shiftY: ball.y - (target.y + offsetY),
-  });
+  for (let tier = 0; tier <= topTier(ball); tier++) {
+    const radius = tierRadius(ball, tier);
+    const offsetY = offsetAbove(target, topTier(target), radius);
+    const shift = tier === 0 ? null : ball.upper[tier - 1];
+    // 놓인 위치에서 제자리로 부드럽게 내려앉도록 차이(shift)를 기억해 두고 줄여 나간다.
+    target.upper.push({
+      radius,
+      offsetY,
+      shiftX: ball.x + (shift?.shiftX ?? 0) - target.x,
+      shiftY: tierY(ball, tier) + (shift?.shiftY ?? 0) - (target.y + offsetY),
+    });
+  }
   target.vx = 0;
   target.vy = 0;
-  target.detail = 0;
+  // 눈사람을 올렸으면 얼굴과 팔이 그대로 이어지고, 눈덩이를 올렸으면 새로 나타난다.
+  target.detail = isSnowman(ball) ? ball.detail : 0;
 }
 
 export function resizeUpper(snowman, ratio) {
