@@ -130,3 +130,27 @@ export const SNOWMAN = {
   noseColor: '#ee8434',
   armColor: '#6b4a35',
 };
+
+export const FIRE = {
+  radius: 42,
+  // 불꽃은 위로 솟으므로 열의 중심을 커서보다 조금 위에 둔다.
+  heatOffsetY: 14,
+  flakeMeltRatio: 0.8,
+  flamesPerSecond: 130,
+  maxFlames: 120,
+  spread: 6,
+  minRise: 70,
+  maxRise: 150,
+  inheritedSpeed: 0.12,
+  minSize: 22,
+  maxSize: 38,
+  minLife: 0.28,
+  maxLife: 0.6,
+  steamPerSecond: 22,
+  snowMeltSpeed: 90,
+  // 불이 눈 속 깊이 있을수록 위쪽 눈을 더 빨리 녹인다.
+  buriedMeltRate: 4,
+  iconMeltSpeed: 16,
+  ballMeltSpeed: 16,
+  minTierRadius: 4,
+};

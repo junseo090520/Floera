@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const WEATHER_TYPES = ['snow', 'rain'];
+const SWITCHES = ['enabled', 'fireEnabled'];
 
 // 단위: 눈사람의 단수를 제외하면 모두 퍼센트(%)
 const RANGES = {
@@ -26,6 +27,7 @@ const DEFAULTS = {
   windStrength: 30,
   snowDepth: 7,
   maxSnowmanTiers: 5,
+  fireEnabled: false,
 };
 
 let settings = { ...DEFAULTS };
@@ -36,7 +38,7 @@ const getFilePath = () => path.join(app.getPath('userData'), 'settings.json');
 function sanitize(input) {
   const result = {};
   if (input === null || typeof input !== 'object') return result;
-  if (typeof input.enabled === 'boolean') result.enabled = input.enabled;
+  for (const key of SWITCHES) if (typeof input[key] === 'boolean') result[key] = input[key];
   if (WEATHER_TYPES.includes(input.weather)) result.weather = input.weather;
   for (const [key, { min, max }] of Object.entries(RANGES)) {
     if (Number.isFinite(input[key])) result[key] = Math.round(Math.min(max, Math.max(min, input[key])));

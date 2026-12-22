@@ -4,7 +4,7 @@ const launchNote = document.getElementById('launch-note');
 const sliders = [...form.querySelectorAll('.slider')];
 
 function showSettings(settings) {
-  form.elements.enabled.checked = settings.enabled;
+  for (const input of form.querySelectorAll('.switch')) input.checked = settings[input.name];
   form.elements.weather.value = settings.weather;
   for (const slider of sliders) {
     const input = slider.querySelector('input');

@@ -1,6 +1,7 @@
 // 오버레이의 시작점: 메인 프로세스의 상태를 받아 장면을 갱신하고 그린다.
 import { FRAME } from './config.js';
 import { Cursor } from './cursor.js';
+import { Fire } from './fire.js';
 import { Rain } from './rain.js';
 import { Snowballs } from './snowballs.js';
 import { Snowfall } from './snowfall.js';
@@ -16,6 +17,7 @@ const rain = new Rain();
 const snowfall = new Snowfall();
 const surfaces = new Surfaces(snowfall);
 const snowballs = new Snowballs(snowfall, surfaces);
+const fire = new Fire();
 
 let settings = null;
 let renderMode = 'paused';
@@ -35,11 +37,12 @@ function resize() {
 
 function update(dt, now) {
   const snowing = settings.weather === 'snow';
-  const scene = { settings, wind, cursor, surfaces, snowing, raining: !snowing };
+  const scene = { settings, wind, cursor, surfaces, snowballs, fire, snowing, raining: !snowing };
   wind.update(dt, settings.windStrength);
   cursor.update(now);
   snowfall.matchCount(settings, snowing);
   rain.matchCount(settings, !snowing, wind.speed);
+  fire.update(dt, scene);
   snowfall.update(dt, scene);
   rain.update(dt, scene);
   surfaces.update(dt, scene);
@@ -52,6 +55,7 @@ function draw() {
   if (!surfaces.isEmpty) surfaces.draw(context);
   snowballs.draw(context);
   if (!rain.isEmpty) rain.draw(context, settings, wind.speed);
+  if (!fire.isEmpty) fire.draw(context);
 }
 
 function renderFrame(now) {

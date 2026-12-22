@@ -1,4 +1,4 @@
-import { CURSOR, FLOOR, ICON, SURFACE } from './config.js';
+import { CURSOR, FIRE, FLOOR, ICON, SURFACE } from './config.js';
 import { randomBetween } from './random.js';
 import { SnowSurface } from './snowSurface.js';
 
@@ -86,6 +86,12 @@ export class Surfaces {
     }
   }
 
+  meltAround(x, y, dt) {
+    let melted = this.floor.meltAround(x, y, FIRE.radius, FIRE.snowMeltSpeed, FIRE.buriedMeltRate, dt);
+    for (const icon of this.icons) melted += icon.meltAround(x, y, FIRE.radius, FIRE.iconMeltSpeed, 0, dt);
+    return melted;
+  }
+
   update(dt, { settings, cursor, wind, snowing }) {
     const floorLimit = (this.height * settings.snowDepth) / 100;
     if (floorLimit !== this.floor.maxHeight) this.setFloorLimit(floorLimit);
@@ -95,7 +101,8 @@ export class Surfaces {
       this.floor.melt(SURFACE.meltSpeed * dt * Math.max(1, this.floor.peak / FLOOR.maxHeight));
       for (const icon of this.icons) icon.melt(SURFACE.meltSpeed * dt);
     }
-    if (cursor.present && cursor.speed > CURSOR.scatterSpeed) this.scatter(dt, cursor);
+    // 불이 켜져 있으면 눈을 흩날리는 대신 녹인다.
+    if (!settings.fireEnabled && cursor.present && cursor.speed > CURSOR.scatterSpeed) this.scatter(dt, cursor);
     this.erode(dt, wind.speed);
   }
 

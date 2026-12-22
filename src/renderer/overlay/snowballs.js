@@ -1,7 +1,7 @@
-import { BALL, FLOOR, SNOWMAN } from './config.js';
+import { BALL, FIRE, FLOOR, SNOWMAN } from './config.js';
 import { clamp, randomBetween } from './random.js';
 import {
-  drawSnowman, getStackResult, isAbove, isSnowman, resizeUpper, settle, stack, tierRadius, tierY, topTier,
+  drawSnowman, getStackResult, isAbove, isSnowman, resizeUpper, settle, shrinkTier, stack, tierRadius, tierY, topTier,
 } from './snowman.js';
 
 const SPRITE_SIZE = 128;
@@ -55,6 +55,8 @@ export class Snowballs {
     this.balls = [];
     this.held = null;
     this.gathering = false;
+    // 불을 들고 있는 동안에는 눈을 잡을 수 없다.
+    this.isFireOn = false;
     this.pointer = { x: 0, y: 0 };
     this.grabOffset = { x: 0, y: 0 };
     // 끌고 있는 눈덩이가 바닥에 닿아 있을 때의 바닥 높이. 떠 있으면 null이다.
@@ -85,6 +87,7 @@ export class Snowballs {
 
   // 아이콘 위에서는 항상 아이콘 클릭이 우선한다.
   canGrab(x, y) {
+    if (this.isFireOn) return false;
     if (this.surfaces.isOverIcon(x, y)) return false;
     return this.ballAt(x, y) !== null || this.isSnowPile(x, y);
   }
@@ -147,6 +150,8 @@ export class Snowballs {
 
   update(dt, { settings, cursor, raining }) {
     this.maxTiers = settings.maxSnowmanTiers;
+    this.isFireOn = settings.fireEnabled;
+    if (this.isFireOn && this.held) this.release();
     for (let index = this.balls.length - 1; index >= 0; index--) {
       const ball = this.balls[index];
       if (ball === this.held) this.followPointer(ball, dt);
@@ -279,6 +284,25 @@ export class Snowballs {
     this.balls.splice(this.balls.indexOf(upper), 1);
     if (lower === this.held) this.release();
     this.snowfall.burst(upper.x, upper.y + upper.radius, 10, 70);
+  }
+
+  // 불이 닿은 단을 녹이고, 녹은 면적을 반환한다.
+  meltAround(x, y, dt) {
+    const amount = FIRE.ballMeltSpeed * dt;
+    let melted = 0;
+    for (let index = this.balls.length - 1; index >= 0; index--) {
+      const ball = this.balls[index];
+      for (let tier = topTier(ball); tier >= 0; tier--) {
+        const radius = tierRadius(ball, tier);
+        if (Math.hypot(ball.x - x, tierY(ball, tier) - y) > radius + FIRE.radius * FIRE.flakeMeltRatio) continue;
+        melted += 2 * Math.PI * radius * amount;
+        if (!shrinkTier(ball, tier, amount)) {
+          this.balls.splice(index, 1);
+          break;
+        }
+      }
+    }
+    return melted;
   }
 
   // 바로 아래 눈덩이가 무게를 이기지 못하고 부서진다. 눈사람은 꼭대기 단만 부서진다.

@@ -115,6 +115,26 @@ export class SnowSurface {
     }
   }
 
+  // 불의 열이 닿는 만큼만 표면을 녹이고, 녹은 면적을 반환한다.
+  meltAround(x, y, radius, speed, buriedRate, dt) {
+    if (x < this.x - radius || x > this.x + this.width + radius || y > this.baseY + radius) return 0;
+    let melted = 0;
+    for (let index = this.indexAt(x - radius); index <= this.indexAt(x + radius); index++) {
+      const distance = Math.abs(this.x + index * this.columnWidth - x);
+      if (distance > radius || this.heights[index] === 0) continue;
+      const reach = Math.sqrt(radius * radius - distance * distance);
+      // 열이 닿는 가장 낮은 지점보다 위에 있는 눈의 두께
+      const heated = this.heights[index] - Math.max(0, this.baseY - (y + reach));
+      const top = this.baseY - this.heights[index];
+      if (heated <= 0 || top > y + reach) continue;
+      const buried = Math.max(0, y - top);
+      const taken = Math.min(heated, (speed * (reach / radius) + buried * buriedRate) * dt);
+      this.heights[index] -= taken;
+      melted += taken * this.columnWidth;
+    }
+    return melted;
+  }
+
   melt(amount) {
     for (let index = 0; index < this.heights.length; index++) {
       this.heights[index] = Math.max(0, this.heights[index] - amount);

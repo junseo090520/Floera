@@ -1,4 +1,4 @@
-import { SNOWMAN } from './config.js';
+import { FIRE, SNOWMAN } from './config.js';
 
 // 눈사람은 위에 다른 눈덩이(upper)가 쌓인 눈덩이다. x, y, radius는 맨 아래 몸통을 가리킨다.
 // 단 번호(tier)는 몸통이 0이고, upper[0]이 1단이다. offsetY는 몸통 중심에서 떨어진 거리이다.
@@ -23,9 +23,13 @@ export function getStackResult(ball, target, maxTiers) {
   return ratio > SNOWMAN.maxStackRatio || isFull ? 'rollOff' : 'combine';
 }
 
+// 바로 아래 단의 위치와 크기에 맞춰 해당 단의 자리를 계산한다.
+const offsetAbove = (target, tier, radius) => (
+  tierY(target, tier) - target.y - tierRadius(target, tier) - radius * SNOWMAN.neckRatio
+);
+
 export function stack(ball, target) {
-  const top = topTier(target);
-  const offsetY = tierY(target, top) - target.y - tierRadius(target, top) - ball.radius * SNOWMAN.neckRatio;
+  const offsetY = offsetAbove(target, topTier(target), ball.radius);
   // 놓인 위치에서 제자리로 부드럽게 내려앉도록 차이(shift)를 기억해 두고 줄여 나간다.
   target.upper.push({
     radius: ball.radius,
@@ -43,6 +47,29 @@ export function resizeUpper(snowman, ratio) {
     sphere.radius *= ratio;
     sphere.offsetY *= ratio;
   }
+}
+
+// 한 단만 작아지게 한다. 다 녹은 단은 빠지고 위쪽 단이 내려앉는다. 눈덩이가 남아 있지 않으면 false를 반환한다.
+export function shrinkTier(ball, tier, amount) {
+  const heights = ball.upper.map((_, index) => tierY(ball, index + 1));
+  const radius = tierRadius(ball, tier) - amount;
+  if (radius >= FIRE.minTierRadius) {
+    if (tier === 0) ball.radius = radius;
+    else ball.upper[tier - 1].radius = radius;
+  } else if (tier > 0) {
+    ball.upper.splice(tier - 1, 1);
+    heights.splice(tier - 1, 1);
+  } else {
+    if (!isSnowman(ball)) return false;
+    ball.y = heights.shift();
+    ball.radius = ball.upper.shift().radius;
+    ball.grounded = false;
+  }
+  ball.upper.forEach((sphere, index) => {
+    sphere.offsetY = offsetAbove(ball, index, sphere.radius);
+    sphere.shiftY += heights[index] - (ball.y + sphere.offsetY);
+  });
+  return true;
 }
 
 export function settle(snowman, dt) {

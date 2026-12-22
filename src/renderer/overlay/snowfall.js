@@ -89,7 +89,7 @@ export class Snowfall {
     }
   }
 
-  update(dt, { settings, wind, cursor, surfaces }) {
+  update(dt, { settings, wind, cursor, surfaces, fire }) {
     const scale = settings.particleSize / 100;
     const speedScale = settings.fallSpeed / 100;
     const reach = cursor.present && cursor.speed > 0 ? cursor.reach : 0;
@@ -100,7 +100,7 @@ export class Snowfall {
         const previousY = flake.y;
         this.moveFlake(flake, dt, wind.speed, speedScale);
         if (reach > 0) cursor.applyTo(flake, dt, reach);
-        const landed = surfaces.land(flake, previousY, (flake.radius * scale) ** 2 * SNOW.depositPerRadiusSquared);
+        const landed = fire.melts(flake) || surfaces.land(flake, previousY, (flake.radius * scale) ** 2 * SNOW.depositPerRadiusSquared);
         const lost = flake.y > this.height + 10 || flake.x < -this.width * 1.1 || flake.x > this.width * 2.1;
         if (!landed && !lost) continue;
         if (!isLoose && list.length <= this.target) {
