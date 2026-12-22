@@ -28,6 +28,19 @@ export function createSprites({ shape, palettes }) {
   });
 }
 
+// 다른 잎 아래에 깔린 잎을 표현할 어두운 그림
+export function createShaded(sprites, shade) {
+  return new Map(sprites.map((sprite) => {
+    const shaded = new OffscreenCanvas(sprite.width, sprite.height);
+    const context = shaded.getContext('2d');
+    context.drawImage(sprite, 0, 0);
+    context.globalCompositeOperation = 'source-atop';
+    context.fillStyle = shade;
+    context.fillRect(0, 0, shaded.width, shaded.height);
+    return [sprite, shaded];
+  }));
+}
+
 // 끝이 살짝 갈라진 벚꽃잎
 function drawPetal(context, { light, deep, edge }) {
   context.beginPath();
@@ -97,15 +110,16 @@ function drawMaple(context, { light, deep, vein }) {
   context.stroke();
 }
 
-// 떨어지는 동안에는 팔랑이며 뒤집히고, 내려앉으면(settled) 바닥에 납작하게 눕는다.
-export function drawPiece(context, { x, y, radius, angle, flip, settled, lift, sprite }, scale) {
+// 떨어지는 동안에는 팔랑이며 뒤집히고, 내려앉으면(settled) 바닥의 기울기를 따라 눕는다.
+export function drawPiece(context, { x, y, radius, angle, flip, settled, slope, flatness, sprite }, scale) {
   const size = radius * scale * SPRITE_PADDING;
   const facing = Math.cos(flip);
   const direction = facing < 0 ? -1 : 1;
   const width = Math.max(FOLIAGE.minFacing, Math.abs(facing));
   context.save();
-  context.translate(x, y - (radius * scale * FOLIAGE.restFlatness * 0.6 + lift) * settled);
-  context.scale(1, 1 - (1 - FOLIAGE.restFlatness) * settled);
+  context.translate(x, y);
+  context.rotate(slope * settled);
+  context.scale(1, 1 - (1 - flatness) * settled);
   context.rotate(angle);
   context.scale(direction * (width + (1 - width) * settled), 1);
   context.drawImage(sprite, -size, -size, size * 2, size * 2);

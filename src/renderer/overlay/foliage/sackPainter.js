@@ -1,6 +1,6 @@
 // 갈색 마대 자루. 바닥 가운데가 (0, 0)이고 위쪽이 음수이다.
 import { SACK } from '../config.js';
-import { randomBetween } from '../random.js';
+import { clamp, randomBetween } from '../random.js';
 
 const SPRITE_SCALE = 3;
 const PADDING = 8;
@@ -114,50 +114,80 @@ function createBodySprite() {
   return sprite;
 }
 
-// 입구 위로 소복하게 쌓일 잎의 자리를 정한다. 몇 장은 입구 앞으로 걸쳐 놓는다.
+// 잎이 놓일 자리를 담기는 순서대로 정한다. 아래층부터 채워 올리고, 같은 층에서는 뒤쪽부터 놓는다.
+// 거의 다 찼을 때 몇 장은 앞쪽 테두리에 걸친다.
 export function arrangeLeaves({ kind }) {
   const radius = (kind.minRadius + kind.maxRadius) / 2;
-  const count = Math.round(SACK.heapCoverage / radius ** 1.4);
-  const heap = Array.from({ length: count }, (_, index) => {
-    const progress = index / count;
-    const height = progress * SACK.heapHeight;
-    const reach = (MOUTH.radiusX - 5) * Math.sqrt(1 - progress * 0.8);
-    return { x: randomBetween(-1, 1) * reach, y: MOUTH.y + 4 - height, progress, isFront: false };
+  const perLayer = Math.round(SACK.heapCoverage / radius ** 1.5 / SACK.heapLayers);
+  const slots = [];
+  for (let layer = 0; layer < SACK.heapLayers; layer++) {
+    const level = (layer / (SACK.heapLayers - 1)) * (SACK.heapHeight + 3) - 3;
+    const places = Array.from({ length: perLayer }, () => {
+      const distance = Math.sqrt(Math.random());
+      const direction = randomBetween(0, Math.PI * 2);
+      const depth = Math.sin(direction) * distance;
+      return {
+        x: Math.cos(direction) * distance * (MOUTH.radiusX - radius * 0.55),
+        y: MOUTH.y + depth * (MOUTH.radiusY - 2) - level * (1 - distance ** 2),
+        depth,
+        // 앞쪽 비탈의 잎은 정면을 보이고, 꼭대기의 잎은 누워 보인다.
+        squeeze: clamp(0.7 + depth * 0.22 + randomBetween(-0.12, 0.12), 0.4, 0.95),
+      };
+    });
+    slots.push(...places.sort((a, b) => a.depth - b.depth));
+  }
+  const overRim = [randomBetween(0.6, 0.9), randomBetween(1.3, 1.6), randomBetween(2.2, 2.5)].map((direction) => ({
+    x: Math.cos(direction) * MOUTH.radiusX * 0.92, y: MOUTH.y + Math.sin(direction) * MOUTH.radiusY + radius * 0.1, squeeze: 0.8, isOverRim: true,
+  }));
+  slots.splice(-perLayer * 2, 0, ...overRim);
+  return slots.map((slot) => ({
+    ...slot, isFilled: false, sprite: null, angle: randomBetween(0, Math.PI * 2), radius: radius * randomBetween(0.85, 1.2),
+  }));
+}
+
+function drawLeaves(context, { foliage, leaves }, isOverRim) {
+  const topmost = leaves.findLastIndex(({ isFilled }) => isFilled);
+  leaves.forEach((leaf, index) => {
+    if (!leaf.isFilled || Boolean(leaf.isOverRim) !== isOverRim) return;
+    const isBuried = topmost - index > leaves.length * SACK.heapShadeDepth;
+    drawLeaf(context, isBuried ? foliage.shadedSprites.get(leaf.sprite) : leaf.sprite, leaf);
   });
-  for (const side of [-0.62, 0.1, 0.7]) {
-    heap.push({ x: side * MOUTH.radiusX, y: MOUTH.y + MOUTH.radiusY * 0.9, progress: 0.6, isFront: true });
-  }
-  return heap.map((place) => ({ ...place, angle: randomBetween(0, Math.PI * 2), radius: radius * randomBetween(0.85, 1.15), squeeze: randomBetween(0.6, 0.95), pick: Math.random() }));
 }
 
-function drawLeaves(context, { foliage, leaves, fill }, isFront) {
-  for (const leaf of leaves) {
-    if (leaf.isFront !== isFront || leaf.progress > fill * 1.4) continue;
-    const sprite = foliage.sprites[Math.floor(leaf.pick * foliage.sprites.length)];
-    context.save();
-    context.translate(leaf.x, leaf.y);
-    context.rotate(leaf.angle);
-    context.scale(1, leaf.squeeze);
-    context.drawImage(sprite, -leaf.radius, -leaf.radius, leaf.radius * 2, leaf.radius * 2);
-    context.restore();
-  }
+export function drawLeaf(context, sprite, { x, y, radius, angle, squeeze }) {
+  context.save();
+  context.translate(x, y);
+  context.scale(1, squeeze);
+  context.rotate(angle);
+  context.drawImage(sprite, -radius, -radius, radius * 2, radius * 2);
+  context.restore();
 }
 
-export function drawSack(context, sack, size) {
+// drawEntering은 입구로 들어가는 중인 잎을 자루의 안쪽과 앞면 사이에 그린다.
+export function drawSack(context, sack, size, drawEntering) {
   bodySprite ??= createBodySprite();
   const { x, y, emptying, gatherLeft, time } = sack;
   // 잎이 들어오는 동안에는 자루가 들썩인다.
-  const wobble = gatherLeft > 0 ? Math.sin(time * 22) * 0.035 : 0;
-  context.save();
-  context.globalAlpha = 1 - Math.min(1, emptying);
+  const wobble = Math.sin(time * 16) * 0.025 * Math.min(1, gatherLeft * 2);
+  // 처음 나타날 때는 바닥에서부터 살짝 튀어 오르듯 커진다.
+  const appeared = Math.min(1, time / SACK.appearSeconds);
+  const scale = size * (1 - (1 - appeared) ** 3 + Math.sin(appeared * Math.PI) * 0.08);
+  const place = () => {
+    context.save();
+    context.globalAlpha = 1 - Math.min(1, emptying);
+    context.translate(x, y);
+    context.scale(scale * (1 + wobble + emptying * 0.2), scale * (1 - wobble) * (1 - emptying * 0.6));
+  };
   context.imageSmoothingQuality = 'medium';
-  context.translate(x, y);
-  context.scale(size * (1 + wobble + emptying * 0.2), size * (1 - wobble) * (1 - emptying * 0.6));
+  place();
   context.fillStyle = COLORS.inside;
   context.beginPath();
   context.ellipse(0, MOUTH.y, MOUTH.radiusX, MOUTH.radiusY, 0, 0, Math.PI * 2);
   context.fill();
   drawLeaves(context, sack, false);
+  context.restore();
+  drawEntering();
+  place();
   context.drawImage(bodySprite, -SACK.width / 2 - PADDING, -SACK.height - PADDING, SACK.width + PADDING * 2, SACK.height + PADDING * 2);
   drawLeaves(context, sack, true);
   context.restore();

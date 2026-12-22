@@ -1,11 +1,11 @@
-import { FLOOR, PILE } from '../config.js';
+import { PILE } from '../config.js';
 import { randomBetween } from '../random.js';
 import { traceSurface } from '../snowPainter.js';
+import { drawPiece } from './foliagePainter.js';
 
 const TILE_SIZE = 512;
 // 고해상도 화면에서도 흐려지지 않게 무늬를 크게 그려 두고 줄여서 쓴다.
 const TILE_SCALE = 2;
-const EDGE_VARIANTS = 7;
 
 function drawFlatLeaf(context, sprite, x, y, radius, angle, squeeze) {
   context.save();
@@ -48,16 +48,16 @@ function createTile(kind, sprites) {
   return tile;
 }
 
-// 쌓인 잎을 그린다. 별도 캔버스에 그려 두고, 변화가 적을 때는 드물게 다시 그린다.
+// 쌓인 잎을 그린다. 내려앉은 잎을 그 자리에 한 번씩 찍어 남기므로, 떨어진 잎들이 그대로 더미가 된다.
+// 잎 사이로 비는 곳은 뒤에서 무늬로 메우고, 더미가 낮아지면 표면의 잎을 한 장씩 걷어 낸다.
 export class PilePainter {
   constructor(kind, sprites) {
     this.kind = kind;
     this.sprites = sprites;
+    this.averageRadius = (kind.minRadius + kind.maxRadius) / 2;
     this.canvas = new OffscreenCanvas(1, 1);
     this.context = this.canvas.getContext('2d');
     this.pattern = null;
-    this.framesSincePaint = Infinity;
-    this.paintedTop = 0;
   }
 
   resize(width, height, ratio) {
@@ -68,20 +68,27 @@ export class PilePainter {
     this.canvas.height = Math.round(height * ratio);
     this.context.setTransform(ratio, 0, 0, ratio, 0, 0);
     this.context.imageSmoothingQuality = 'medium';
-    this.framesSincePaint = Infinity;
-    const { minRadius, maxRadius } = this.kind;
-    const spacing = ((minRadius + maxRadius) / 2) * PILE.edgeSpacing;
-    this.edge = Array.from({ length: Math.ceil(width / spacing) + 1 }, (_, index) => ({
-      x: index * spacing,
-      // 더미가 높아질 때마다 다음 모양의 잎으로 바뀌어, 새 잎이 위에 놓인 것처럼 보인다.
-      variants: Array.from({ length: EDGE_VARIANTS }, () => ({
-        shiftX: randomBetween(-0.5, 0.5) * spacing,
-        radius: randomBetween(minRadius, maxRadius),
-        angle: randomBetween(0, Math.PI * 2),
-        squeeze: randomBetween(0.45, 0.9),
-        sprite: this.sprites[Math.floor(Math.random() * this.sprites.length)],
-      })),
-    }));
+    this.spacing = this.averageRadius * PILE.coverSpacing;
+    // 자리마다 잎으로 덮여 있는 높이
+    this.covered = new Float32Array(Math.ceil(width / this.spacing) + 1);
+    // 자리마다 표면에 가까운 잎. 걷어 낼 때 남은 잎을 다시 그리는 데 쓴다.
+    this.surfaceLeaves = Array.from(this.covered, () => []);
+    this.order = 0;
+    // 열마다 무늬를 칠해 둔 높이
+    this.filled = null;
+    // 드러난 틈에 서서히 나타나는 잎
+    this.fillers = [];
+    this.isBlank = true;
+  }
+
+  clear() {
+    if (this.isBlank) return;
+    this.context.clearRect(0, 0, this.width, this.height);
+    this.covered.fill(0);
+    for (const leaves of this.surfaceLeaves) leaves.length = 0;
+    this.filled = null;
+    this.fillers.length = 0;
+    this.isBlank = true;
   }
 
   // 무늬는 메모리를 쓰므로 잎이 처음 쌓일 때 만든다.
@@ -93,61 +100,177 @@ export class PilePainter {
     return this.pattern;
   }
 
-  draw(target, pile) {
-    this.framesSincePaint += 1;
-    const isActive = pile.disturbedFor < FLOOR.disturbedSeconds;
-    if (isActive || this.framesSincePaint >= PILE.idleRepaintFrames) this.paint(pile);
-    const { ratio, width, height } = this;
-    const top = Math.floor(this.paintedTop * ratio);
-    const rows = this.canvas.height - top;
-    if (rows > 0) target.drawImage(this.canvas, 0, top, this.canvas.width, rows, 0, top / ratio, width, height - top / ratio);
+  // 내려앉은 잎을 지금 보이는 모습 그대로 더미에 남긴다.
+  stamp(pile, piece, scale) {
+    this.place(pile, piece.x, (context) => drawPiece(context, piece, scale));
+    this.cover(pile, piece.x, piece.radius * scale);
   }
 
-  paint(pile) {
-    const { context, width, height, kind } = this;
-    const { floor } = pile.surfaces;
-    const top = Math.max(0, pile.baseY - pile.peak - floor.peak - kind.maxRadius * 2);
-    const clearTop = Math.min(top, this.paintedTop);
-    context.clearRect(0, clearTop, width, height - clearTop);
-    this.paintedTop = top;
-    this.framesSincePaint = 0;
+  place(pile, x, paint) {
+    paint(this.context);
+    this.isBlank = false;
+    this.order += 1;
+    const slot = Math.min(this.covered.length - 1, Math.max(0, Math.round(x / this.spacing)));
+    const leaves = this.surfaceLeaves[slot];
+    leaves.push({ height: pile.heightAt(x), order: this.order, paint });
+    if (leaves.length > PILE.leavesPerSlot) leaves.shift();
+  }
 
-    const outline = {
-      x: pile.x, baseY: pile.baseY, columnWidth: pile.columnWidth, heights: pile.heights.map((value, index) => value + floor.heights[index]),
+  placeLoose(pile, leaf) {
+    this.place(pile, leaf.x, (context) => drawFlatLeaf(context, leaf.sprite, leaf.x, leaf.y, leaf.radius, leaf.angle, leaf.squeeze));
+  }
+
+  cover(pile, x, radius) {
+    const reach = radius * PILE.coverReach;
+    const last = Math.min(this.covered.length - 1, Math.floor((x + reach) / this.spacing));
+    for (let slot = Math.max(0, Math.ceil((x - reach) / this.spacing)); slot <= last; slot++) {
+      this.covered[slot] = Math.max(this.covered[slot], pile.heightAt(slot * this.spacing));
+    }
+  }
+
+  // 잎이 줄어든 자리는 지우고, 잎 없이 높아진 자리에는 잎을 채운다.
+  update(dt, pile) {
+    this.fillBody(pile);
+    const erosion = this.averageRadius * PILE.erosionStep;
+    const gap = this.averageRadius * PILE.coverGap;
+    const eroded = [];
+    for (let slot = 0; slot < this.covered.length; slot++) {
+      const height = pile.heightAt(slot * this.spacing);
+      if (height < this.covered[slot] - erosion) eroded.push(slot);
+      else if (height > this.covered[slot] + gap) this.addFiller(pile, slot, height);
+    }
+    this.erode(pile, eroded);
+    for (const filler of this.fillers) {
+      filler.age += dt;
+      if (filler.age >= PILE.fillerSeconds) this.placeLoose(pile, filler);
+    }
+    this.fillers = this.fillers.filter(({ age }) => age < PILE.fillerSeconds);
+  }
+
+  createLoose(x, y) {
+    return {
+      x: x + randomBetween(-0.5, 0.5) * this.spacing,
+      y: y + randomBetween(0, 0.4) * this.averageRadius,
+      radius: randomBetween(this.kind.minRadius, this.kind.maxRadius),
+      angle: randomBetween(0, Math.PI * 2),
+      squeeze: randomBetween(0.5, 0.95),
+      sprite: this.sprites[Math.floor(Math.random() * this.sprites.length)],
+      age: 0,
     };
-    const right = pile.x + pile.heights.length * pile.columnWidth;
+  }
+
+  addFiller(pile, slot, height) {
+    this.covered[slot] = height;
+    this.fillers.push(this.createLoose(slot * this.spacing, pile.baseY - height));
+  }
+
+  // 낮아진 자리들을 가까운 것끼리 묶어 다시 그린다.
+  erode(pile, slots) {
+    const margin = Math.ceil((this.averageRadius * PILE.redrawMargin) / this.spacing);
+    let start = 0;
+    for (let index = 1; index <= slots.length; index++) {
+      if (index < slots.length && slots[index] - slots[index - 1] <= margin * 2) continue;
+      this.redraw(pile, slots.slice(start, index), margin);
+      start = index;
+    }
+  }
+
+  // 받쳐 주던 더미가 낮아진 잎은 빼고, 남은 잎만 원래 순서대로 다시 그린다.
+  redraw(pile, slots, margin) {
+    const { context, spacing, surfaceLeaves } = this;
+    const erosion = this.averageRadius * PILE.erosionStep;
+    for (const slot of slots) {
+      const height = pile.heightAt(slot * spacing);
+      this.covered[slot] = height;
+      surfaceLeaves[slot] = surfaceLeaves[slot].filter((leaf) => leaf.height <= height + erosion);
+    }
+    const first = slots[0] - margin;
+    const last = slots.at(-1) + margin;
+    context.save();
+    this.clipSurface(pile, first * spacing, last * spacing);
+    context.clearRect(0, 0, this.width, this.height);
     context.fillStyle = this.getPattern();
     context.beginPath();
-    traceSurface(context, outline);
-    for (let index = floor.heights.length - 1; index >= 0; index--) {
-      context.lineTo(pile.x + index * pile.columnWidth, pile.baseY - floor.heights[index]);
-    }
-    context.closePath();
+    traceSurface(context, pile);
+    context.lineTo(this.width, pile.baseY);
+    context.lineTo(0, pile.baseY);
     context.fill();
-
-    // 이미 칠한 잎 위에만 깊은 곳일수록 그늘을 겹친다.
-    context.globalCompositeOperation = 'source-atop';
-    context.fillStyle = kind.pile.shade;
-    for (const depth of PILE.shadeDepths) {
-      context.beginPath();
-      traceSurface(context, outline, depth, 0.4);
-      context.lineTo(right, pile.baseY);
-      context.lineTo(pile.x, pile.baseY);
-      context.closePath();
-      context.fill();
+    const nearby = surfaceLeaves.slice(Math.max(0, first - margin), last + margin + 1).flat();
+    for (const { paint } of nearby.sort((a, b) => a.order - b.order)) paint(context);
+    context.restore();
+    // 잎을 걷어 내 성겨진 자리에는 새로 드러난 잎을 놓는다.
+    for (const slot of slots) {
+      if (surfaceLeaves[slot].length < PILE.minLeavesPerSlot && this.covered[slot] > 1) {
+        this.placeLoose(pile, this.createLoose(slot * spacing, pile.baseY - this.covered[slot]));
+      }
     }
-    context.globalCompositeOperation = 'source-over';
-    this.drawEdge(pile, floor);
   }
 
-  drawEdge(pile, floor) {
-    for (const { x, variants } of this.edge) {
-      const height = pile.heightAt(x);
-      if (height < PILE.minGrabHeight / 2) continue;
-      const step = Math.floor(height / PILE.edgeStep);
-      const { shiftX, radius, angle, squeeze, sprite } = variants[step % EDGE_VARIANTS];
-      const y = floor.topAt(x) - step * PILE.edgeStep - PILE.edgeStep / 2;
-      drawFlatLeaf(this.context, sprite, x + shiftX, y, Math.min(radius, height * 1.5), angle, squeeze);
+  // 표면보다 조금 깊은 곳까지만 다시 그리도록 범위를 정한다.
+  clipSurface(pile, left, right) {
+    const { context } = this;
+    const depth = this.averageRadius * PILE.redrawDepth;
+    context.beginPath();
+    context.moveTo(left, 0);
+    for (let x = left; x < right; x += pile.columnWidth) context.lineTo(x, pile.topAt(x) + depth);
+    context.lineTo(right, pile.topAt(right) + depth);
+    context.lineTo(right, 0);
+    context.clip();
+  }
+
+  // 새로 높아진 만큼만, 이미 놓인 잎의 뒤쪽에 무늬를 채운다.
+  fillBody(pile) {
+    const { context } = this;
+    const { heights, columnWidth, baseY } = pile;
+    this.filled ??= new Float32Array(heights.length);
+    const inset = this.averageRadius * PILE.bodyInset;
+    let hasGrown = false;
+    const outline = heights.map((height, index) => {
+      const body = Math.max(0, height - inset);
+      if (body > this.filled[index] + 1) hasGrown = true;
+      return Math.max(body, this.filled[index]);
+    });
+    if (hasGrown) {
+      context.globalCompositeOperation = 'destination-over';
+      context.fillStyle = this.getPattern();
+      context.beginPath();
+      traceSurface(context, { x: 0, baseY, columnWidth, heights: outline });
+      for (let index = heights.length - 1; index >= 0; index--) {
+        context.lineTo(index * columnWidth, baseY - Math.max(0, this.filled[index] - 2));
+      }
+      context.fill();
+      context.globalCompositeOperation = 'source-over';
+      this.filled = outline;
+      this.isBlank = false;
+    }
+    for (let index = 0; index < heights.length; index++) this.filled[index] = Math.min(this.filled[index], heights[index]);
+  }
+
+  draw(target, pile) {
+    if (this.isBlank && this.fillers.length === 0) return;
+    const { ratio, width, height } = this;
+    const top = Math.max(0, Math.floor((pile.baseY - pile.peak - this.kind.maxRadius * PILE.overhang) * ratio));
+    target.globalAlpha = pile.opacity;
+    target.drawImage(this.canvas, 0, top, this.canvas.width, this.canvas.height - top, 0, top / ratio, width, height - top / ratio);
+    for (const filler of this.fillers) {
+      target.globalAlpha = pile.opacity * Math.min(1, filler.age / PILE.fillerSeconds);
+      drawFlatLeaf(target, filler.sprite, filler.x, filler.y, filler.radius, filler.angle, filler.squeeze);
+    }
+    target.globalAlpha = pile.opacity;
+    this.drawShade(target, pile);
+    target.globalAlpha = 1;
+  }
+
+  // 깊은 곳일수록 그늘을 겹친다.
+  drawShade(context, pile) {
+    context.fillStyle = this.kind.pile.shade;
+    for (const depth of PILE.shadeDepths) {
+      if (pile.peak <= depth * 0.6) break;
+      context.beginPath();
+      traceSurface(context, pile, depth, 0.4);
+      context.lineTo(this.width, pile.baseY);
+      context.lineTo(0, pile.baseY);
+      context.fill();
     }
   }
 }

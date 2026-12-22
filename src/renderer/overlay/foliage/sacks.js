@@ -1,8 +1,8 @@
 import { SACK } from '../config.js';
 import { clamp, randomBetween } from '../random.js';
-import { arrangeLeaves, drawSack } from './sackPainter.js';
+import { arrangeLeaves, drawLeaf, drawSack } from './sackPainter.js';
 
-const smooth = (value) => value * value * (3 - 2 * value);
+const mix = (from, to, progress) => from + (to - from) * progress;
 
 // 쌓인 잎을 더블클릭하면 주변의 잎을 모아 담는 자루. 끌어서 옮기고, 다시 더블클릭하면 쏟아진다.
 export class Sacks {
@@ -30,7 +30,7 @@ export class Sacks {
   // x, y는 자루 바닥의 가운데이고, fill(0~1)은 담긴 정도이다.
   createSack(foliage, x, y) {
     return {
-      foliage, x, y, vx: 0, vy: 0, fill: 0, area: 0, gatherLeft: SACK.gatherSeconds, gatherX: x, emission: 0, emptying: 0, time: 0, leaves: arrangeLeaves(foliage),
+      foliage, x, y, vx: 0, vy: 0, fill: 0, area: 0, gatherLeft: SACK.gatherSeconds, gatherX: x, sent: 0, emptying: 0, time: 0, leaves: arrangeLeaves(foliage),
     };
   }
 
@@ -91,7 +91,6 @@ export class Sacks {
     const sack = this.createSack(foliage, sackX, foliage.pile.topAt(sackX));
     if (this.sacks.length >= SACK.maxCount) this.pour(this.sacks.find(({ emptying }) => emptying === 0) ?? this.sacks[0]);
     this.sacks.push(sack);
-    for (const piece of foliage.takeResting(x, SACK.gatherRadius)) this.fly(sack, piece);
   }
 
   // 담긴 잎을 모두 쏟아 더미로 되돌린다.
@@ -100,16 +99,45 @@ export class Sacks {
     sack.gatherLeft = 0;
     sack.emptying = Number.EPSILON;
     this.flying = this.flying.filter((leaf) => leaf.sack !== sack);
-    const count = Math.max(1, Math.round(SACK.pouredLeaves * sack.fill));
-    const mouth = sack.y - SACK.mouthHeight * this.sizeOf(sack);
-    for (let index = 0; index < count; index++) {
-      sack.foliage.toss(sack.x + randomBetween(-15, 15), mouth, randomBetween(-1, 1) * SACK.pourSpread, -randomBetween(SACK.minPourSpeed, SACK.maxPourSpeed), sack.area / count);
+    const size = this.sizeOf(sack);
+    const poured = sack.leaves.filter(({ isFilled }) => isFilled);
+    // 담겨 있던 잎이 그 자리에서 그대로 튀어나온다.
+    for (const leaf of poured) {
+      sack.foliage.toss({
+        x: sack.x + leaf.x * size,
+        y: sack.y + leaf.y * size,
+        vx: randomBetween(-1, 1) * SACK.pourSpread,
+        vy: -randomBetween(SACK.minPourSpeed, SACK.maxPourSpeed),
+        sprite: leaf.sprite,
+        angle: leaf.angle,
+        area: sack.area / poured.length,
+      });
+      leaf.isFilled = false;
     }
     sack.area = 0;
   }
 
-  fly(sack, { x, y, radius, sprite }) {
-    this.flying.push({ sack, x, y, radius, sprite, time: 0, duration: randomBetween(0.45, 0.8), arc: randomBetween(40, 110), angle: randomBetween(0, 6), spin: randomBetween(-9, 9) });
+  // 표면의 잎 하나가 자루 속 정해진 자리(slot)로 날아간다.
+  fly(sack, slot) {
+    const { foliage } = sack;
+    const { pile } = foliage;
+    const x = clamp(sack.gatherX + randomBetween(-1, 1) * SACK.gatherRadius, 0, this.width);
+    const { radius, angle, sprite, x: fromX, y: fromY } = foliage.takeResting(x, SACK.gatherRadius / 4) ?? foliage.createPiece(x, pile.topAt(x));
+    slot.sprite = sprite;
+    this.flying.push({
+      sack, slot, sprite, radius, angle, x: fromX, y: fromY, time: 0, duration: randomBetween(SACK.minFlight, SACK.maxFlight), arc: randomBetween(SACK.minArc, SACK.maxArc), flutter: randomBetween(0, 6), turns: Math.round(randomBetween(-1, 1)) * Math.PI * 2,
+    });
+  }
+
+  // 날아가지 않고 바로 담긴 상태로 만든다.
+  fillTo(sack, fill) {
+    sack.fill = fill;
+    sack.time = SACK.appearSeconds;
+    const { sprites } = sack.foliage;
+    sack.leaves.forEach((slot, index) => {
+      slot.isFilled = index < sack.leaves.length * fill;
+      slot.sprite ??= sprites[Math.floor(Math.random() * sprites.length)];
+    });
   }
 
   update(dt, { settings }) {
@@ -124,8 +152,11 @@ export class Sacks {
       if (sack.emptying >= 1) this.sacks.splice(index, 1);
     }
     this.separate(dt);
-    for (const leaf of this.flying) leaf.time += dt;
-    this.flying = this.flying.filter(({ time, duration }) => time < duration);
+    for (const leaf of this.flying) {
+      leaf.time += dt;
+      if (leaf.time >= leaf.duration) leaf.slot.isFilled = true;
+    }
+    this.flying = this.flying.filter(({ slot }) => !slot.isFilled);
   }
 
   // 주변의 잎을 실제로 덜어 내면서, 덜어 낸 만큼 자루가 불룩해진다.
@@ -136,13 +167,9 @@ export class Sacks {
     sack.gatherLeft -= step;
     sack.area += pile.remove(sack.gatherX, SACK.gatherRadius, depth);
     sack.fill = Math.min(1, sack.area / SACK.fullArea);
-    // 마지막에 떠난 잎까지 자루가 다 차기 전에 도착하게 한다.
-    sack.emission += SACK.leavesPerSecond * step;
-    while (sack.emission >= 1) {
-      sack.emission -= 1;
-      const x = clamp(sack.gatherX + randomBetween(-1, 1) * SACK.gatherRadius, 0, this.width);
-      if (pile.heightAt(x) > 1) this.fly(sack, sack.foliage.createPiece(x, pile.topAt(x)));
-    }
+    // 담긴 만큼 자리를 채울 잎을 보낸다.
+    const wanted = Math.ceil(sack.leaves.length * sack.fill);
+    for (; sack.sent < wanted; sack.sent++) this.fly(sack, sack.leaves[sack.sent]);
   }
 
   followPointer(sack, dt) {
@@ -208,19 +235,39 @@ export class Sacks {
   }
 
   draw(context) {
-    for (const sack of this.sacks) drawSack(context, sack, this.sizeOf(sack));
+    for (const sack of this.sacks) {
+      drawSack(context, sack, this.sizeOf(sack), () => this.drawFlyingLeaves(context, (leaf) => leaf.sack === sack && this.isEntering(leaf)));
+    }
   }
 
-  // 날아가는 잎은 더미보다 앞에 보여야 하므로 따로 그린다.
+  // 아직 입구에 닿지 않은 잎은 더미보다 앞에 보여야 하므로 따로 그린다.
   drawFlying(context) {
-    for (const { sack, x, y, radius, sprite, time, duration, arc, angle, spin } of this.flying) {
-      const progress = smooth(time / duration);
-      const targetY = sack.y - SACK.mouthHeight * this.sizeOf(sack);
-      context.save();
-      context.translate(x + (sack.x - x) * progress, y + (targetY - y) * progress - Math.sin(progress * Math.PI) * arc);
-      context.rotate(angle + spin * time);
-      context.drawImage(sprite, -radius, -radius, radius * 2, radius * 2);
-      context.restore();
+    this.drawFlyingLeaves(context, (leaf) => !this.isEntering(leaf));
+  }
+
+  isEntering({ slot, time, duration }) {
+    return !slot.isOverRim && time / duration > SACK.enterAt;
+  }
+
+  // 입구 위로 솟았다가 제자리로 떨어지는 곡선을 따라가며, 놓일 모습으로 서서히 바뀐다.
+  drawFlyingLeaves(context, isIncluded) {
+    for (const leaf of this.flying) {
+      if (!isIncluded(leaf)) continue;
+      const { sack, slot, sprite, x, y, radius, angle, time, duration, arc, flutter, turns } = leaf;
+      const size = this.sizeOf(sack);
+      const progress = (time / duration) ** 1.25;
+      const endX = sack.x + slot.x * size;
+      const endY = sack.y + slot.y * size;
+      const peakX = mix(x, endX, 0.8);
+      const peakY = Math.min(y, endY) - arc;
+      const tumble = 0.3 + 0.7 * Math.abs(Math.cos(flutter + time * 6));
+      drawLeaf(context, sprite, {
+        x: mix(mix(x, peakX, progress), mix(peakX, endX, progress), progress),
+        y: mix(mix(y, peakY, progress), mix(peakY, endY, progress), progress),
+        radius: mix(radius, slot.radius * size, progress),
+        angle: mix(angle, slot.angle + turns, progress),
+        squeeze: mix(tumble, slot.squeeze, progress ** 2),
+      });
     }
   }
 }

@@ -269,9 +269,15 @@ export const FOLIAGE = {
   maxRestSeconds: 26,
   fadeSeconds: 2.5,
   maxResting: 400,
-  settleRate: 4,
-  restFlatness: 0.45,
-  maxLift: 4,
+  // 내려앉는 동안 미끄러지고 돌다가 멈춘다.
+  settleSeconds: 1.1,
+  settleRate: 3.2,
+  slideFriction: 4.5,
+  slideRatio: 0.8,
+  settleSpin: 1.6,
+  // 누운 잎이 얼마나 납작해 보이는지. 더미 위에서는 기울기가 제각각이다.
+  minFlatness: 0.45,
+  maxFlatness: 0.85,
   minFacing: 0.16,
   // 커서가 빠르게 스치면 내려앉은 잎이 다시 떠오르는 속도
   minBlowSpeed: 60,
@@ -288,17 +294,31 @@ export const PILE = {
   depositRadius: 44,
   smoothRate: 1.2,
   minGrabHeight: 4,
-  minVisiblePeak: 0.5,
-  // 계절이 바뀐 뒤 잎이 사라지는 속도. 많이 쌓였을수록 빠르다.
-  minClearSpeed: 8,
-  clearRate: 0.35,
+  // 계절이 바뀌면 이 시간 동안 옅어지다 사라진다.
+  fadeSeconds: 2.5,
+  // 커서가 빠르게 스치면 표면의 잎이 이만큼 날린다.
+  blownPerSecond: 45,
+  blownDepth: 1.6,
+  blownRadius: 18,
   burnSpeed: 170,
   restoreLayer: 1.5,
   tileCoverage: 2.6,
-  edgeSpacing: 0.62,
-  edgeStep: 5,
   shadeDepths: [14, 34, 70, 130],
-  idleRepaintFrames: 6,
+  // 아래는 잎의 평균 반지름에 대한 비율이다.
+  coverSpacing: 0.62,
+  coverReach: 0.75,
+  coverGap: 0.35,
+  erosionStep: 0.25,
+  bodyInset: 0.35,
+  // 걷어 낼 때 다시 그리는 깊이와 양옆의 여유
+  redrawDepth: 0.5,
+  redrawMargin: 5,
+  // 자리마다 기억해 두는, 표면에 가까운 잎의 수
+  leavesPerSlot: 4,
+  minLeavesPerSlot: 2,
+  fillerSeconds: 0.7,
+  // 표면 위로 솟은 잎까지 화면에 옮기기 위한 여유
+  overhang: 5,
 };
 
 export const SACK = {
@@ -308,20 +328,29 @@ export const SACK = {
   minScale: 0.6,
   maxCount: 8,
   gatherSeconds: 1.3,
+  appearSeconds: 0.28,
   gatherRadius: 150,
   // 더블클릭한 자리에서 덜어 내는 잎의 깊이와, 자루가 가득 차는 면적
   gatherDepth: 90,
   fullArea: 7000,
-  leavesPerSecond: 55,
   sinkDepth: 12,
-  heapHeight: 17,
-  heapCoverage: 1150,
+  heapHeight: 19,
+  // 담기는 잎은 아래층부터 차례로 놓인다.
+  heapLayers: 7,
+  heapCoverage: 2400,
+  // 이보다 나중에 놓인 잎이 있으면 그늘진 색으로 그린다. (전체에 대한 비율)
+  heapShadeDepth: 0.3,
+  minFlight: 0.6,
+  maxFlight: 1,
+  minArc: 50,
+  maxArc: 130,
+  // 날아온 잎이 자루 앞면 뒤로 들어가기 시작하는 때 (0~1)
+  enterAt: 0.72,
   dragStiffness: 18,
   gravity: 1500,
   friction: 7,
   maxThrowSpeed: 1100,
   separateRate: 5,
-  pouredLeaves: 46,
   pourSpread: 190,
   minPourSpeed: 80,
   maxPourSpeed: 330,

@@ -120,8 +120,7 @@ export class ScenePreview {
     this.petals.update(dt, scene);
     this.leaves.update(dt, scene);
     for (const { pile, isActive } of [this.petals, this.leaves]) {
-      this.fillSurface(pile, dt, isActive);
-      pile.disturbedFor = 0;
+      if (isActive) this.fillSurface(pile, dt, true);
     }
     this.placeSack();
   }
@@ -165,7 +164,7 @@ export class ScenePreview {
     const [sack] = sacks.sacks;
     const room = (foliage.pile.topAt(sack.x) * SCENE.sackRoom) / (SACK.height + SACK.heapHeight);
     sack.gatherLeft = 0;
-    sack.fill = Math.min(SCENE.maxSackFill, Math.max(0, (room - SACK.minScale) / (1 - SACK.minScale)));
+    sacks.fillTo(sack, Math.min(SCENE.maxSackFill, Math.max(0, (room - SACK.minScale) / (1 - SACK.minScale))));
     sack.y = sacks.groundFor(sack);
   }
 

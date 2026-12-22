@@ -1,6 +1,6 @@
 import { CURSOR, FIRE, FOLIAGE, PILE } from '../config.js';
 import { clamp, randomBetween } from '../random.js';
-import { createSprites, drawPiece } from './foliagePainter.js';
+import { createShaded, createSprites, drawPiece } from './foliagePainter.js';
 import { LeafPile } from './leafPile.js';
 import { PilePainter } from './pilePainter.js';
 
@@ -11,6 +11,7 @@ export class Foliage {
     this.surfaces = surfaces;
     this.isActive = false;
     this.sprites = createSprites(kind);
+    this.shadedSprites = createShaded(this.sprites, kind.pile.tileShade);
     this.falling = [];
     this.resting = [];
     this.painter = new PilePainter(kind, this.sprites);
@@ -22,7 +23,7 @@ export class Foliage {
     const { leafPiles } = this.surfaces;
     const previous = leafPiles.indexOf(this.pile);
     if (previous >= 0) leafPiles.splice(previous, 1);
-    this.pile = new LeafPile({ width, height, surfaces: this.surfaces });
+    this.pile = new LeafPile({ width, height });
     leafPiles.push(this.pile);
     this.painter.resize(width, height, ratio);
   }
@@ -49,10 +50,13 @@ export class Foliage {
       landsOnIcons: Math.random() < FOLIAGE.iconLandingChance,
       surface: null,
       settled: 0,
-      lift: 0,
+      slope: 0,
+      flatness: randomBetween(FOLIAGE.minFlatness, FOLIAGE.maxFlatness),
+      restTime: 0,
       restLeft: 0,
-      // 쌓일 잎의 면적. null이면 착지할 때 크기에 맞춰 정하고, 이미 쌓였으면 0이다.
+      // 앞으로 쌓일 잎의 면적. null이면 착지할 때 크기에 맞춰 정하고, 다 쌓였으면 0이다.
       area: null,
+      isPoured: false,
     };
   }
 
@@ -81,15 +85,34 @@ export class Foliage {
     this.updateResting(dt, scene);
   }
 
-  updatePile(dt, { settings, fire }) {
+  updatePile(dt, { settings, fire, cursor }) {
     const { pile } = this;
     const maxHeight = (this.height * settings[this.kind.depthSetting]) / 100;
     if (maxHeight !== pile.maxHeight) pile.setMaxHeight(maxHeight);
-    if (!this.isActive) pile.clear(dt);
+    pile.fade(dt, this.isActive);
+    if (pile.opacity === 0) this.painter.clear();
     if (fire.active && pile.heightAt(fire.x) > 0 && fire.y > pile.topAt(fire.x) - FIRE.radius) {
       pile.remove(fire.x, FIRE.radius, PILE.burnSpeed * dt);
     }
+    this.scatter(dt, settings, cursor);
     pile.update(dt);
+    this.painter.update(dt, pile);
+  }
+
+  // 커서가 빠르게 스치면 더미 위의 잎이 진행 방향으로 날린다.
+  scatter(dt, settings, cursor) {
+    const { pile } = this;
+    const { x, y } = cursor;
+    if (!this.isActive || settings.fireEnabled || !cursor.present || cursor.speed < CURSOR.scatterSpeed) return;
+    if (pile.heightAt(x) < PILE.minGrabHeight || Math.abs(y - pile.topAt(x)) > CURSOR.scatterRadius) return;
+    if (Math.random() > PILE.blownPerSecond * dt) return;
+    const area = pile.remove(x, PILE.blownRadius, PILE.blownDepth);
+    const startX = clamp(x + randomBetween(-1, 1) * PILE.blownRadius, 0, this.width);
+    this.toss({ x: startX, y: pile.topAt(startX), ...this.blowVelocity(cursor), area });
+  }
+
+  blowVelocity(cursor) {
+    return { vx: cursor.vx * randomBetween(0.1, 0.35), vy: -randomBetween(FOLIAGE.minBlowSpeed, FOLIAGE.maxBlowSpeed) };
   }
 
   updateFalling(dt, { settings, wind, cursor, surfaces, fire }) {
@@ -100,7 +123,7 @@ export class Foliage {
       const previousY = piece.y;
       this.move(piece, dt, wind.speed, speedScale);
       if (reach > 0) cursor.applyTo(piece, dt, reach);
-      const surface = this.findLanding(piece, previousY, surfaces);
+      const surface = this.findLanding(piece, previousY, surfaces, settings.particleSize / 100);
       const lost = piece.y > this.height + 60 || piece.x < -this.width * 1.1 || piece.x > this.width * 2.1;
       if (!surface && !lost && !fire.melts(piece)) continue;
       if (surface) this.rest(piece, surface, settings.particleSize / 100);
@@ -129,82 +152,108 @@ export class Foliage {
     piece.y += piece.vy * dt;
   }
 
-  findLanding(piece, previousY, { icons }) {
+  findLanding(piece, previousY, { icons }, scale) {
     if (piece.x < 0 || piece.x > this.width || piece.vy < 0) return null;
     if (piece.landsOnIcons) {
       for (const icon of icons) {
         if (!icon.contains(piece.x)) continue;
-        const top = icon.topAt(piece.x);
+        const top = icon.topAt(piece.x) - this.liftOn(icon, piece, scale);
         if (previousY <= top && piece.y >= top) return icon;
       }
     }
-    return piece.y >= this.surfaces.groundAt(piece.x) ? this.pile : null;
+    return piece.y >= this.surfaces.groundAt(piece.x) - this.liftOn(this.pile, piece, scale) ? this.pile : null;
   }
 
-  // 착지한 만큼 더미가 높아지고, 잎은 표면에 머물다가 더미와 하나가 된다.
+  // 맨바닥에서는 아래로 잘리지 않게 띄우고, 잎이 쌓인 곳에서는 표면에 묻힌 듯 놓는다.
+  liftOn(surface, { x, radius, flatness }, scale) {
+    const halfHeight = radius * scale * flatness * 0.6;
+    return surface === this.pile ? Math.max(0, halfHeight - this.pile.heightAt(x)) : halfHeight;
+  }
+
+  // 떨어지던 힘이 남아 조금 미끄러지고 돈 뒤 멈춘다.
   rest(piece, surface, scale) {
-    // 다른 계절에 쏟은 잎은 표면에 잠시 놓였다가 사라진다.
-    if (surface === this.pile && this.isActive) {
-      if (piece.area === null) {
-        const area = (piece.radius * scale) ** 2 * this.kind.depositPerRadiusSquared * this.pile.depositScale;
-        this.pile.deposit(piece.x, area);
-      } else if (piece.area > 0) {
-        this.pile.restore(piece.x, piece.area);
-      }
-      piece.area = 0;
-    }
     if (this.resting.length >= FOLIAGE.maxResting) return;
+    if (piece.area === null) {
+      piece.area = (piece.radius * scale) ** 2 * this.kind.depositPerRadiusSquared * this.pile.depositScale;
+    }
     piece.surface = surface;
-    piece.lift = randomBetween(0, FOLIAGE.maxLift);
+    piece.vx *= FOLIAGE.slideRatio;
+    piece.spin = randomBetween(-1, 1) * FOLIAGE.settleSpin;
+    piece.restTime = 0;
     piece.restLeft = randomBetween(FOLIAGE.minRestSeconds, FOLIAGE.maxRestSeconds);
     this.resting.push(piece);
   }
 
-  updateResting(dt, { cursor, surfaces, fire }) {
+  updateResting(dt, { settings, cursor, surfaces, fire }) {
+    const scale = settings.particleSize / 100;
     const reach = cursor.present && cursor.speed > CURSOR.scatterSpeed ? cursor.reach : 0;
     for (let index = this.resting.length - 1; index >= 0; index--) {
       const piece = this.resting[index];
-      piece.restLeft -= dt;
-      piece.settled = Math.min(1, piece.settled + FOLIAGE.settleRate * dt);
-      const isGone = piece.restLeft <= 0 || fire.melts(piece);
+      const isBurnt = fire.melts(piece);
       const isBlown = Math.hypot(piece.x - cursor.x, piece.y - cursor.y) < reach;
       // 앉아 있던 아이콘이 옮겨지면 다시 떨어진다.
       const isLoose = piece.surface !== this.pile && !surfaces.icons.includes(piece.surface);
-      if (!isGone && !isBlown && !isLoose) {
-        piece.y = piece.surface === this.pile ? surfaces.groundAt(piece.x) : piece.surface.topAt(piece.x);
-        continue;
+      if (!isBurnt && !isBlown && !isLoose) {
+        this.settle(piece, dt, surfaces, scale);
+        if (this.canJoinPile(piece, surfaces)) this.painter.stamp(this.pile, piece, scale);
+        else if (piece.restLeft > 0) continue;
       }
       this.resting[index] = this.resting[this.resting.length - 1];
       this.resting.pop();
-      if (!isGone) this.takeOff(piece, isBlown ? cursor : null);
+      if (isBlown || isLoose) this.takeOff(piece, isBlown ? cursor : null);
     }
+  }
+
+  settle(piece, dt, surfaces, scale) {
+    const { surface } = piece;
+    const friction = Math.exp(-FOLIAGE.slideFriction * dt);
+    piece.restTime += dt;
+    piece.restLeft -= dt;
+    piece.settled += (1 - piece.settled) * (1 - Math.exp(-FOLIAGE.settleRate * 2 * dt));
+    piece.vx *= friction;
+    piece.spin *= friction;
+    piece.angle += piece.spin * dt;
+    const right = surface === this.pile ? this.width : surface.x + surface.width;
+    piece.x = clamp(piece.x + piece.vx * dt, surface.x, right);
+    piece.slope = -Math.atan(surface.slopeAt(piece.x));
+    const ground = surface === this.pile ? surfaces.groundAt(piece.x) : surface.topAt(piece.x);
+    piece.y = ground - this.liftOn(surface, piece, scale);
+    if (surface === this.pile && this.isActive) this.settleArea(piece, dt);
+  }
+
+  // 잎이 자리를 잡는 동안 더미도 그만큼 천천히 높아진다.
+  settleArea(piece, dt) {
+    if (piece.area === 0) return;
+    const timeLeft = FOLIAGE.settleSeconds - piece.restTime;
+    const area = timeLeft <= 0 ? piece.area : piece.area * Math.min(1, dt / (timeLeft + dt));
+    if (piece.isPoured) this.pile.restore(piece.x, area);
+    else this.pile.deposit(piece.x, area);
+    piece.area -= area;
+  }
+
+  // 자리를 잡은 잎은 더미의 일부가 된다. 쌓이지 않는 곳에 놓인 잎은 잠시 뒤 옅어지며 사라진다.
+  canJoinPile(piece, { floor }) {
+    return piece.surface === this.pile && this.isActive && this.pile.maxHeight > 0
+      && piece.restTime >= FOLIAGE.settleSeconds && floor.heightAt(piece.x) <= this.pile.heightAt(piece.x) + 1;
   }
 
   takeOff(piece, cursor) {
     piece.surface = null;
     piece.vx = 0;
     piece.vy = 0;
-    if (cursor) {
-      piece.vx = cursor.vx * randomBetween(0.1, 0.35);
-      piece.vy = -randomBetween(FOLIAGE.minBlowSpeed, FOLIAGE.maxBlowSpeed);
-    }
+    if (cursor) Object.assign(piece, this.blowVelocity(cursor));
     this.falling.push(piece);
   }
 
   // 공중으로 던진 잎. 떨어진 곳에 area만큼 쌓인다.
-  toss(x, y, vx, vy, area) {
-    const piece = this.createPiece(x, y, vx);
-    piece.vy = vy;
-    piece.area = area;
-    this.falling.push(piece);
+  toss({ x, y, ...motion }) {
+    this.falling.push(Object.assign(this.createPiece(x, y), motion, { isPoured: true }));
   }
 
-  // 표면에 놓인 가까운 잎을 거두어 반환한다.
+  // 표면에 놓인 가까운 잎이 있으면 하나 거두어 반환한다.
   takeResting(x, radius) {
-    const isNear = (piece) => piece.surface === this.pile && Math.abs(piece.x - x) < radius;
-    const taken = this.resting.filter(isNear);
-    this.resting = this.resting.filter((piece) => !isNear(piece));
-    return taken;
+    const index = this.resting.findIndex((piece) => piece.surface === this.pile && Math.abs(piece.x - x) < radius);
+    return index < 0 ? null : this.resting.splice(index, 1)[0];
   }
 
   draw(context, settings) {
@@ -213,7 +262,7 @@ export class Foliage {
     context.imageSmoothingQuality = 'medium';
     // 아이콘 위의 잎은 더미가 높아지면 그 아래에 묻힌다.
     this.drawResting(context, scale, (surface) => surface !== this.pile);
-    if (this.pile.peak >= PILE.minVisiblePeak) this.painter.draw(context, this.pile);
+    this.painter.draw(context, this.pile);
     this.drawResting(context, scale, (surface) => surface === this.pile);
     for (const piece of this.falling) {
       const margin = piece.radius * scale * 1.5;
@@ -232,6 +281,6 @@ export class Foliage {
   }
 
   get isEmpty() {
-    return this.pile.peak === 0 && this.falling.length === 0 && this.resting.length === 0;
+    return this.pile.peak === 0 && this.painter.isBlank && this.falling.length === 0 && this.resting.length === 0;
   }
 }
