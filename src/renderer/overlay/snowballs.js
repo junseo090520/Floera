@@ -120,7 +120,8 @@ export class Snowballs {
     this.pointer.x = x;
     this.pointer.y = y;
     const { floor } = this.surfaces;
-    if (!this.gathering || y < floor.topAt(x) - BALL.gatherRadius) return;
+    // 다 자란 눈덩이는 더 굴려도 눈을 파내지 않는다.
+    if (!this.gathering || this.held.radius >= BALL.maxRadius || y < floor.topAt(x) - BALL.gatherRadius) return;
     const depth = Math.min(BALL.gatherRate, moved * 0.25);
     this.surfaces.disturbedFor = 0;
     this.grow(this.held, floor.remove(x, BALL.gatherRadius, depth));
