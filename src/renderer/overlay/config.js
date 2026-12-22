@@ -278,8 +278,63 @@ export const FOLIAGE = {
   maxBlowSpeed: 190,
 };
 
+// 쌓인 잎 더미
+export const PILE = {
+  columnWidth: 4,
+  maxHeight: 0,
+  unevenRatio: 0.4,
+  maxUnevenness: 46,
+  maxSlope: 0.55,
+  depositRadius: 44,
+  smoothRate: 1.2,
+  minGrabHeight: 4,
+  minVisiblePeak: 0.5,
+  // 계절이 바뀐 뒤 잎이 사라지는 속도. 많이 쌓였을수록 빠르다.
+  minClearSpeed: 8,
+  clearRate: 0.35,
+  burnSpeed: 170,
+  restoreLayer: 1.5,
+  tileCoverage: 2.6,
+  edgeSpacing: 0.62,
+  edgeStep: 5,
+  shadeDepths: [14, 34, 70, 130],
+  idleRepaintFrames: 6,
+};
+
+export const SACK = {
+  width: 92,
+  height: 92,
+  mouthHeight: 78,
+  minScale: 0.6,
+  maxCount: 8,
+  gatherSeconds: 1.3,
+  gatherRadius: 150,
+  // 더블클릭한 자리에서 덜어 내는 잎의 깊이와, 자루가 가득 차는 면적
+  gatherDepth: 90,
+  fullArea: 7000,
+  leavesPerSecond: 55,
+  sinkDepth: 12,
+  heapHeight: 17,
+  heapCoverage: 1150,
+  dragStiffness: 18,
+  gravity: 1500,
+  friction: 7,
+  maxThrowSpeed: 1100,
+  separateRate: 5,
+  pouredLeaves: 46,
+  pourSpread: 190,
+  minPourSpeed: 80,
+  maxPourSpeed: 330,
+  emptySeconds: 0.45,
+};
+
 export const PETAL = {
   shape: 'petal',
+  weather: 'petals',
+  intensitySetting: 'petalIntensity',
+  depthSetting: 'petalDepth',
+  depositPerRadiusSquared: 1.2,
+  pile: { base: '#eba3ba', tileShade: 'rgba(206, 92, 132, 0.2)', shade: 'rgba(176, 62, 106, 0.1)' },
   perMegapixel: 150,
   maxCount: 600,
   minRadius: 5,
@@ -302,6 +357,11 @@ export const PETAL = {
 
 export const LEAF = {
   shape: 'maple',
+  weather: 'leaves',
+  intensitySetting: 'leafIntensity',
+  depthSetting: 'leafDepth',
+  depositPerRadiusSquared: 0.45,
+  pile: { base: '#a8431f', tileShade: 'rgba(72, 20, 8, 0.3)', shade: 'rgba(58, 16, 8, 0.15)' },
   perMegapixel: 70,
   maxCount: 300,
   minRadius: 10,

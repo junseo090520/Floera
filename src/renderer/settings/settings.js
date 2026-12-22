@@ -34,7 +34,7 @@ function render() {
     stepper.querySelector('[data-step="-1"]').disabled = value <= ranges[name].min;
     stepper.querySelector('[data-step="1"]').disabled = value >= ranges[name].max;
   }
-  for (const part of weatherParts) part.hidden = part.dataset.weather !== settings.weather;
+  for (const part of weatherParts) part.hidden = !part.dataset.weather.split(' ').includes(settings.weather);
   options.disabled = !settings.enabled;
   document.body.classList.toggle('is-off', !settings.enabled);
   status.textContent = settings.enabled ? '바꾸면 바탕화면에 바로 적용됩니다.' : '꺼져 있습니다. 켜면 설정을 바꿀 수 있습니다.';

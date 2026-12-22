@@ -13,6 +13,8 @@ export class Surfaces {
     this.icons = [];
     this.iconBounds = [];
     this.floor = null;
+    // 계절마다 하나씩 있는 잎 더미
+    this.leafPiles = [];
     this.painter = new SnowPainter();
     this.disturbedFor = Infinity;
   }
@@ -27,6 +29,11 @@ export class Surfaces {
   setFloorLimit(maxHeight) {
     this.floor.setMaxHeight(maxHeight);
     this.depositScale = Math.max(1, Math.sqrt(maxHeight / FLOOR.maxHeight));
+  }
+
+  // 눈과 잎 가운데 가장 높이 쌓인 표면
+  groundAt(x) {
+    return Math.min(this.floor.topAt(x), ...this.leafPiles.map((pile) => pile.topAt(x)));
   }
 
   // 제자리에 있는 아이콘의 눈은 그대로 두고, 옮긴 아이콘에는 눈이 따라가게 한다.

@@ -16,6 +16,8 @@ const RANGES = {
   fallSpeed: { min: 50, max: 200 },
   windStrength: { min: 0, max: 100 },
   snowDepth: { min: 0, max: 100 },
+  petalDepth: { min: 0, max: 100 },
+  leafDepth: { min: 0, max: 100 },
   maxSnowmanTiers: { min: 2, max: 10 },
   santaInterval: { min: 1, max: 10 },
 };
@@ -31,6 +33,8 @@ const DEFAULTS = {
   fallSpeed: 100,
   windStrength: 30,
   snowDepth: 7,
+  petalDepth: 7,
+  leafDepth: 7,
   maxSnowmanTiers: 5,
   santaInterval: 4,
   fireEnabled: false,

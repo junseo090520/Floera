@@ -49,6 +49,19 @@ function createFluff() {
   return fluff;
 }
 
+// 표면을 따라가는 선. depth만큼 아래로 내리면 눈 속의 음영 경계가 된다.
+export function traceSurface(context, surface, depth = 0, waviness = 0) {
+  const { heights, columnWidth, x, baseY } = surface;
+  const yAt = (index) => baseY - Math.max(0, heights[index] - depth * (1 + Math.sin(index / 13 + depth) * waviness));
+  context.moveTo(x, yAt(0));
+  for (let index = 1; index < heights.length; index++) {
+    const previousX = x + (index - 1) * columnWidth;
+    const previousY = yAt(index - 1);
+    context.quadraticCurveTo(previousX, previousY, previousX + columnWidth / 2, (previousY + yAt(index)) / 2);
+  }
+  context.lineTo(x + (heights.length - 1) * columnWidth, yAt(heights.length - 1));
+}
+
 // 쌓인 눈을 그린다. 눈더미는 별도 캔버스에 그려 두고, 변화가 적을 때는 드물게 다시 그린다.
 export class SnowPainter {
   constructor() {
@@ -77,22 +90,9 @@ export class SnowPainter {
     }));
   }
 
-  // 표면을 따라가는 선. depth만큼 아래로 내리면 눈 속의 음영 경계가 된다.
-  traceSurface(context, surface, depth = 0, waviness = 0) {
-    const { heights, columnWidth, x, baseY } = surface;
-    const yAt = (index) => baseY - Math.max(0, heights[index] - depth * (1 + Math.sin(index / 13 + depth) * waviness));
-    context.moveTo(x, yAt(0));
-    for (let index = 1; index < heights.length; index++) {
-      const previousX = x + (index - 1) * columnWidth;
-      const previousY = yAt(index - 1);
-      context.quadraticCurveTo(previousX, previousY, previousX + columnWidth / 2, (previousY + yAt(index)) / 2);
-    }
-    context.lineTo(x + (heights.length - 1) * columnWidth, yAt(heights.length - 1));
-  }
-
   fillBelow(context, bank, depth, waviness) {
     context.beginPath();
-    this.traceSurface(context, bank, depth, waviness);
+    traceSurface(context, bank, depth, waviness);
     context.lineTo(bank.x + bank.heights.length * bank.columnWidth, bank.baseY);
     context.lineTo(bank.x, bank.baseY);
     context.closePath();
@@ -134,7 +134,7 @@ export class SnowPainter {
     context.fillStyle = this.pattern;
     context.fillRect(0, top, width, height - top);
     context.beginPath();
-    this.traceSurface(context, bank, 1);
+    traceSurface(context, bank, 1);
     context.lineWidth = 5;
     context.strokeStyle = 'rgba(255, 255, 255, 0.45)';
     context.stroke();
@@ -232,7 +232,7 @@ export class SnowPainter {
       cap.fill.addColorStop(1, PAINT.bottomColor);
     }
     context.beginPath();
-    this.traceSurface(context, cap);
+    traceSurface(context, cap);
     context.quadraticCurveTo(right + 1.5, baseY + sag * 0.4, right, baseY + sag);
     context.quadraticCurveTo((x + right) / 2, baseY - sag * 0.6, x, baseY + sag);
     context.quadraticCurveTo(x - 1.5, baseY + sag * 0.4, x, baseY - heights[0]);

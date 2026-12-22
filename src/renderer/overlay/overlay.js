@@ -3,6 +3,7 @@ import { FRAME, LEAF, PETAL } from './config.js';
 import { Cursor } from './cursor.js';
 import { Fire } from './fire.js';
 import { Foliage } from './foliage/foliage.js';
+import { Sacks } from './foliage/sacks.js';
 import { Rain } from './rain.js';
 import { Gifts } from './santa/gifts.js';
 import { Santa } from './santa/santa.js';
@@ -17,10 +18,11 @@ const context = canvas.getContext('2d');
 const wind = new Wind();
 const cursor = new Cursor();
 const rain = new Rain();
-const petals = new Foliage(PETAL);
-const leaves = new Foliage(LEAF);
 const snowfall = new Snowfall();
 const surfaces = new Surfaces(snowfall);
+const petals = new Foliage(PETAL, surfaces);
+const leaves = new Foliage(LEAF, surfaces);
+const sacks = new Sacks(surfaces, [petals, leaves]);
 const snowballs = new Snowballs(snowfall, surfaces);
 const fire = new Fire();
 const gifts = new Gifts(surfaces, snowballs);
@@ -39,7 +41,7 @@ function resize() {
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  for (const layer of [snowfall, rain, petals, leaves, snowballs, gifts, santa]) layer.resize(width, height);
+  for (const layer of [snowfall, rain, petals, leaves, sacks, snowballs, gifts, santa]) layer.resize(width, height, ratio);
   surfaces.resize(width, height, ratio);
 }
 
@@ -50,8 +52,8 @@ function update(dt, now) {
   cursor.update(now);
   snowfall.matchCount(settings, snowing);
   rain.matchCount(settings, settings.weather === 'rain', wind.speed);
-  petals.matchCount(settings.petalIntensity, settings.weather === 'petals');
-  leaves.matchCount(settings.leafIntensity, settings.weather === 'leaves');
+  petals.matchCount(settings);
+  leaves.matchCount(settings);
   fire.update(dt, scene);
   snowfall.update(dt, scene);
   rain.update(dt, scene);
@@ -61,6 +63,7 @@ function update(dt, now) {
   gifts.update(dt, scene);
   petals.update(dt, scene);
   leaves.update(dt, scene);
+  sacks.update(dt, scene);
 }
 
 function draw() {
@@ -69,8 +72,11 @@ function draw() {
   if (!snowfall.isEmpty) snowfall.draw(context, settings);
   if (!surfaces.isEmpty) surfaces.draw(context);
   snowballs.draw(context);
+  // 자루의 아랫부분이 잎에 살짝 파묻혀 보이도록 더미보다 먼저 그린다.
+  if (!sacks.isEmpty) sacks.draw(context);
   if (!petals.isEmpty) petals.draw(context, settings);
   if (!leaves.isEmpty) leaves.draw(context, settings);
+  if (!sacks.isEmpty) sacks.drawFlying(context);
   if (!gifts.isEmpty) gifts.draw(context);
   if (!rain.isEmpty) rain.draw(context, settings, wind.speed);
   if (!fire.isEmpty) fire.draw(context);
@@ -98,11 +104,11 @@ function updateLoop() {
   }
 }
 
-// 선물, 잡을 수 있는 눈, 눈에 덮인 아이콘 위에 커서가 있을 때만 창이 클릭을 받도록 요청한다.
+// 선물, 자루, 잡을 수 있는 눈과 잎, 눈이나 잎에 덮인 아이콘 위에 커서가 있을 때만 창이 클릭을 받도록 요청한다.
 function updateInteractive() {
   const isOverGift = cursor.present && gifts.findAt(cursor.x, cursor.y) !== null;
-  const next = gifts.held !== null || snowballs.held !== null || isOverGift
-    || (cursor.present && snowballs.capturesPointer(cursor.x, cursor.y));
+  const next = gifts.held !== null || sacks.held !== null || snowballs.held !== null || isOverGift
+    || (cursor.present && (sacks.capturesPointer(cursor.x, cursor.y) || snowballs.capturesPointer(cursor.x, cursor.y)));
   canvas.style.cursor = isOverGift ? 'pointer' : 'default';
   if (next === interactive) return;
   interactive = next;
@@ -112,15 +118,21 @@ function updateInteractive() {
 canvas.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
   canvas.setPointerCapture(event.pointerId);
-  if (!gifts.press(event.clientX, event.clientY)) snowballs.press(event.clientX, event.clientY);
+  const { clientX: x, clientY: y } = event;
+  if (!gifts.press(x, y) && !sacks.press(x, y)) snowballs.press(x, y);
+});
+canvas.addEventListener('dblclick', ({ clientX: x, clientY: y }) => {
+  if (!gifts.findAt(x, y)) sacks.doubleClick(x, y);
 });
 canvas.addEventListener('pointermove', (event) => {
   gifts.drag(event.clientX, event.clientY);
+  sacks.drag(event.clientX, event.clientY);
   snowballs.drag(event.clientX, event.clientY);
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   canvas.addEventListener(type, () => {
     gifts.release();
+    sacks.release();
     snowballs.release();
   });
 }

@@ -1,7 +1,8 @@
-import { LEAF, PETAL } from '../overlay/config.js';
+import { LEAF, PETAL, SACK } from '../overlay/config.js';
 import { Cursor } from '../overlay/cursor.js';
 import { Fire } from '../overlay/fire.js';
 import { Foliage } from '../overlay/foliage/foliage.js';
+import { Sacks } from '../overlay/foliage/sacks.js';
 import { Rain } from '../overlay/rain.js';
 import { Snowballs } from '../overlay/snowballs.js';
 import { Snowfall } from '../overlay/snowfall.js';
@@ -21,6 +22,8 @@ const SCENE = {
   snowmanRoom: 0.9,
   maxSnowmanRadius: 27,
   minSnowmanRadius: 6,
+  sackRoom: 0.86,
+  maxSackFill: 0.7,
   fireX: 0.3,
   fireSwing: 0.1,
   fireDepth: 8,
@@ -34,10 +37,11 @@ export class ScenePreview {
     this.wind = new Wind();
     this.cursor = new Cursor();
     this.rain = new Rain();
-    this.petals = new Foliage(PETAL);
-    this.leaves = new Foliage(LEAF);
     this.snowfall = new Snowfall();
     this.surfaces = new Surfaces(this.snowfall);
+    this.petals = new Foliage(PETAL, this.surfaces);
+    this.leaves = new Foliage(LEAF, this.surfaces);
+    this.sacks = new Sacks(this.surfaces, [this.petals, this.leaves]);
     this.snowballs = new Snowballs(this.snowfall, this.surfaces);
     this.fire = new Fire();
     this.settings = null;
@@ -56,7 +60,9 @@ export class ScenePreview {
     this.canvas.width = Math.round(this.width * ratio);
     this.canvas.height = Math.round(this.height * ratio);
     this.context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    for (const layer of [this.snowfall, this.rain, this.petals, this.leaves, this.snowballs]) layer.resize(this.width, this.height);
+    for (const layer of [this.snowfall, this.rain, this.petals, this.leaves, this.sacks, this.snowballs]) {
+      layer.resize(this.width, this.height, ratio);
+    }
     this.surfaces.resize(this.width, this.height, ratio);
   }
 
@@ -103,25 +109,29 @@ export class ScenePreview {
     this.moveFire();
     this.snowfall.matchCount(settings, snowing);
     this.rain.matchCount(settings, settings.weather === 'rain', wind.speed);
-    this.petals.matchCount(settings.petalIntensity, settings.weather === 'petals');
-    this.leaves.matchCount(settings.leafIntensity, settings.weather === 'leaves');
+    this.petals.matchCount(settings);
+    this.leaves.matchCount(settings);
     fire.update(dt, scene);
     this.snowfall.update(dt, scene);
     this.rain.update(dt, scene);
     surfaces.update(dt, scene);
-    this.fillFloor(dt, snowing);
+    this.fillSurface(surfaces.floor, dt, snowing);
+    surfaces.disturbedFor = 0;
     this.petals.update(dt, scene);
     this.leaves.update(dt, scene);
+    for (const { pile, isActive } of [this.petals, this.leaves]) {
+      this.fillSurface(pile, dt, isActive);
+      pile.disturbedFor = 0;
+    }
+    this.placeSack();
   }
 
-  fillFloor(dt, snowing) {
-    const { floor } = this.surfaces;
+  fillSurface(surface, dt, isActive) {
     const rate = Math.min(1, SCENE.fillRate * dt);
-    for (let index = 0; index < floor.heights.length; index++) {
-      const target = snowing ? floor.capacity[index] * SCENE.fillRatio : 0;
-      floor.heights[index] += (target - floor.heights[index]) * rate;
+    for (let index = 0; index < surface.heights.length; index++) {
+      const target = isActive ? surface.capacity[index] * SCENE.fillRatio : 0;
+      surface.heights[index] += (target - surface.heights[index]) * rate;
     }
-    this.surfaces.disturbedFor = 0;
   }
 
   // 최대 단수만큼 쌓은 눈사람을 남은 공간에 맞는 크기로 세운다.
@@ -143,11 +153,28 @@ export class ScenePreview {
     this.snowballs.balls = [snowman];
   }
 
+  // 눈사람 자리에 잎을 담은 자루를 남은 공간에 맞는 크기로 놓는다.
+  placeSack() {
+    const { sacks } = this;
+    const foliage = [this.petals, this.leaves].find(({ isActive }) => isActive);
+    if (!foliage) {
+      sacks.sacks = [];
+      return;
+    }
+    if (sacks.sacks[0]?.foliage !== foliage) sacks.sacks = [sacks.createSack(foliage, this.width * SCENE.snowmanX, 0)];
+    const [sack] = sacks.sacks;
+    const room = (foliage.pile.topAt(sack.x) * SCENE.sackRoom) / (SACK.height + SACK.heapHeight);
+    sack.gatherLeft = 0;
+    sack.fill = Math.min(SCENE.maxSackFill, Math.max(0, (room - SACK.minScale) / (1 - SACK.minScale)));
+    sack.y = sacks.groundFor(sack);
+  }
+
   moveFire() {
     const { cursor, surfaces: { floor } } = this;
+    const { maxHeight } = [this.petals, this.leaves].find(({ isActive }) => isActive)?.pile ?? floor;
     cursor.present = this.settings.fireEnabled;
     cursor.x = this.width * (SCENE.fireX + Math.sin(this.time * 0.6) * SCENE.fireSwing);
-    const surface = this.height - floor.maxHeight * SCENE.fillRatio;
+    const surface = this.height - maxHeight * SCENE.fillRatio;
     cursor.y = Math.min(this.height - 20, Math.max(40, surface + SCENE.fireDepth));
   }
 
@@ -157,6 +184,7 @@ export class ScenePreview {
     this.snowfall.draw(context, settings);
     this.surfaces.draw(context);
     this.snowballs.draw(context);
+    this.sacks.draw(context);
     this.petals.draw(context, settings);
     this.leaves.draw(context, settings);
     this.rain.draw(context, settings, this.wind.speed);
