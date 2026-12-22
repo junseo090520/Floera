@@ -27,10 +27,10 @@ export class SnowSurface {
         return maxHeight * Math.sqrt(1 - offset * offset);
       }
       const x = index * this.columnWidth;
-      const wave = Math.sin(x / 210 + phases[0]) * 0.5
-        + Math.sin(x / 83 + phases[1]) * 0.3
-        + Math.sin(x / 31 + phases[2]) * 0.2;
-      return maxHeight - Math.min(maxHeight * 0.28, this.settings.maxUnevenness) * (1 - wave);
+      const wave = Math.sin(x / 260 + phases[0]) * 0.55
+        + Math.sin(x / 118 + phases[1]) * 0.33
+        + Math.sin(x / 61 + phases[2]) * 0.12;
+      return maxHeight - Math.min(maxHeight * this.settings.unevenRatio, this.settings.maxUnevenness) * (1 - wave);
     });
   }
 
@@ -98,7 +98,7 @@ export class SnowSurface {
     const maxStep = this.settings.maxSlope * this.columnWidth;
     const excessMelt = Math.min(1, SURFACE.excessMeltRate * dt);
     const rate = Math.min(0.5, SURFACE.relaxRate * dt);
-    const smoothing = Math.min(0.25, SURFACE.smoothRate * dt);
+    const smoothing = Math.min(0.25, this.settings.smoothRate * dt);
     this.peak = 0;
     for (let index = 0; index < heights.length; index++) {
       if (index > 0) {
@@ -115,20 +115,14 @@ export class SnowSurface {
     }
   }
 
-  // 불의 열이 닿는 만큼만 표면을 녹이고, 녹은 면적을 반환한다.
-  meltAround(x, y, radius, speed, buriedRate, dt) {
-    if (x < this.x - radius || x > this.x + this.width + radius || y > this.baseY + radius) return 0;
+  // 불의 열이 닿는 만큼 표면을 녹이고, 녹은 면적을 반환한다.
+  meltAround(x, y, radius, speed, dt) {
+    if (x < this.x - radius || x > this.x + this.width + radius || Math.abs(this.baseY - y) > radius) return 0;
     let melted = 0;
     for (let index = this.indexAt(x - radius); index <= this.indexAt(x + radius); index++) {
-      const distance = Math.abs(this.x + index * this.columnWidth - x);
-      if (distance > radius || this.heights[index] === 0) continue;
-      const reach = Math.sqrt(radius * radius - distance * distance);
-      // 열이 닿는 가장 낮은 지점보다 위에 있는 눈의 두께
-      const heated = this.heights[index] - Math.max(0, this.baseY - (y + reach));
-      const top = this.baseY - this.heights[index];
-      if (heated <= 0 || top > y + reach) continue;
-      const buried = Math.max(0, y - top);
-      const taken = Math.min(heated, (speed * (reach / radius) + buried * buriedRate) * dt);
+      const distance = Math.hypot(this.x + index * this.columnWidth - x, this.baseY - y);
+      if (distance > radius) continue;
+      const taken = Math.min(this.heights[index], speed * (1 - (distance / radius) * 0.5) * dt);
       this.heights[index] -= taken;
       melted += taken * this.columnWidth;
     }
@@ -139,27 +133,5 @@ export class SnowSurface {
     for (let index = 0; index < this.heights.length; index++) {
       this.heights[index] = Math.max(0, this.heights[index] - amount);
     }
-  }
-
-  draw(context, fill) {
-    if (this.peak < 0.4) return;
-    const { heights, columnWidth, x, baseY } = this;
-    // 눈이 얇은 아이콘에서는 양 끝을 살짝 내려 물체를 감싼 것처럼 보이게 한다.
-    const sag = this.rounded ? Math.min(3, this.peak * 0.35) : 0;
-    context.beginPath();
-    context.moveTo(x, baseY + sag);
-    context.lineTo(x, baseY - heights[0]);
-    for (let index = 1; index < heights.length; index++) {
-      const previousX = x + (index - 1) * columnWidth;
-      const previousY = baseY - heights[index - 1];
-      context.quadraticCurveTo(previousX, previousY, previousX + columnWidth / 2, (previousY + baseY - heights[index]) / 2);
-    }
-    const right = x + (heights.length - 1) * columnWidth;
-    context.lineTo(right, baseY - heights[heights.length - 1]);
-    context.lineTo(right, baseY + sag);
-    if (this.rounded) context.quadraticCurveTo((x + right) / 2, baseY - sag * 0.6, x, baseY + sag);
-    context.closePath();
-    context.fillStyle = fill;
-    context.fill();
   }
 }

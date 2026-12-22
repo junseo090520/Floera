@@ -32,7 +32,7 @@ function resize() {
   canvas.height = Math.round(height * ratio);
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   for (const layer of [snowfall, rain, snowballs]) layer.resize(width, height);
-  surfaces.resize(width, height, context);
+  surfaces.resize(width, height, ratio);
 }
 
 function update(dt, now) {

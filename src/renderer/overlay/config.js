@@ -59,14 +59,19 @@ export const FLOOR = {
   columnWidth: 4,
   // 적설 한계의 기준값. 실제 한계는 설정에 따라 바뀌고, 한계가 높을수록 더 빨리 쌓인다.
   maxHeight: 72,
-  maxUnevenness: 20,
+  // 눈 언덕의 높낮이 차이
+  unevenRatio: 0.34,
+  maxUnevenness: 38,
   maxSlope: 0.35,
   depositRadius: 40,
+  smoothRate: 4,
   grabMargin: 6,
   minGrabHeight: 3,
   // 눈이 높이 쌓여도 바탕화면 클릭을 막지 않도록 표면 가까이에서만 눈을 잡는다.
   grabDepth: 72,
   minErosionHeight: 18,
+  // 눈을 건드린 뒤 이 시간 동안은 매 프레임 다시 그린다.
+  disturbedSeconds: 0.6,
 };
 
 export const ICON = {
@@ -74,6 +79,7 @@ export const ICON = {
   maxHeight: 9,
   maxSlope: 0.8,
   depositRadius: 12,
+  smoothRate: 0.5,
   slideChance: 0.25,
   // Windows가 알려 주는 아이콘 영역에는 그림 둘레의 여백이 포함되어 있다.
   topInset: 4,
@@ -82,7 +88,6 @@ export const ICON = {
 
 export const SURFACE = {
   relaxRate: 14,
-  smoothRate: 0.5,
   meltSpeed: 0.8,
   // 설정에서 한계를 낮췄을 때 넘친 눈이 줄어드는 속도
   excessMeltRate: 1.5,
@@ -147,10 +152,57 @@ export const FIRE = {
   minLife: 0.28,
   maxLife: 0.6,
   steamPerSecond: 22,
-  snowMeltSpeed: 90,
-  // 불이 눈 속 깊이 있을수록 위쪽 눈을 더 빨리 녹인다.
-  buriedMeltRate: 4,
+  snowMeltSpeed: 24,
   iconMeltSpeed: 16,
   ballMeltSpeed: 16,
   minTierRadius: 4,
+};
+
+// 눈 속에 생긴 빈 공간과 무너짐
+export const CAVITY = {
+  // 불이 표면에서 이만큼보다 깊어야 속부터 녹는다.
+  surfaceMargin: 6,
+  // 이 폭까지는 천장이 무너지지 않고 버틴다.
+  supportedSpan: 34,
+  crumbleSpeed: 24,
+  fullCrumbleThickness: 24,
+  // 천장이 이보다 얇아지면 통째로 무너진다.
+  roofThickness: 15,
+  pullRatio: 1.8,
+  gravity: 330,
+  minThickness: 1.5,
+  // 불이 떠난 뒤 이 시간이 지나야 얇은 틈이 메워진다.
+  heatSeconds: 0.2,
+  // 불이 떠난 뒤 이만큼 지나면 좁거나 얇은 빈 공간은 눈의 무게로 메워진다.
+  settleDelay: 0.7,
+  settleThickness: 12,
+  smoothRate: 7,
+  puffSpeed: 70,
+  puffChance: 0.5,
+  debrisPerPixel: 0.22,
+  maxDebris: 160,
+  debrisGravity: 620,
+  minDebrisRadius: 1.4,
+  maxDebrisRadius: 4.2,
+};
+
+export const PAINT = {
+  topColor: '#fdfeff',
+  bottomColor: '#d6e2f0',
+  // 표면을 따라 깊어지는 음영. [깊이, 색]
+  layers: [
+    [7, 'rgba(176, 200, 228, 0.13)'],
+    [18, 'rgba(164, 190, 222, 0.11)'],
+    [38, 'rgba(150, 178, 214, 0.1)'],
+    [80, 'rgba(140, 170, 208, 0.08)'],
+  ],
+  slopeColor: 'rgba(138, 170, 210, 0.1)',
+  slopeReach: 3,
+  shadedSlope: 0.05,
+  cavityShade: 'rgba(116, 150, 194, 0.16)',
+  fluffSpacing: 3,
+  minFluff: 5,
+  maxFluff: 9,
+  capFluffStep: 3,
+  idleRepaintFrames: 4,
 };

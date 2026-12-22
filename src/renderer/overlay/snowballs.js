@@ -116,6 +116,7 @@ export class Snowballs {
     const { floor } = this.surfaces;
     if (!this.gathering || y < floor.topAt(x) - BALL.gatherRadius) return;
     const depth = Math.min(BALL.gatherRate, moved * 0.25);
+    this.surfaces.disturbedFor = 0;
     this.grow(this.held, floor.remove(x, BALL.gatherRadius, depth));
   }
 
@@ -242,6 +243,7 @@ export class Snowballs {
     const isPushed = ball === this.held && !this.gathering;
     const rate = isPushed ? BALL.pushGatherRate : BALL.rollGatherRate;
     const depth = Math.min(1, Math.abs(distance) * 0.05) * rate;
+    this.surfaces.disturbedFor = 0;
     this.grow(ball, this.surfaces.floor.remove(ball.x, ball.radius * 0.6, depth));
   }
 

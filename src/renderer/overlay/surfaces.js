@@ -1,5 +1,7 @@
 import { CURSOR, FIRE, FLOOR, ICON, SURFACE } from './config.js';
 import { randomBetween } from './random.js';
+import { SnowBank } from './snowBank.js';
+import { isPileActive, SnowPainter } from './snowPainter.js';
 import { SnowSurface } from './snowSurface.js';
 
 const iconKey = ({ x, y, width }) => `${Math.round(x)},${Math.round(y)},${Math.round(width)}`;
@@ -11,21 +13,20 @@ export class Surfaces {
     this.icons = [];
     this.iconRects = [];
     this.floor = null;
+    this.painter = new SnowPainter();
+    this.disturbedFor = Infinity;
   }
 
-  resize(width, height, context) {
+  resize(width, height, ratio) {
     this.height = height;
-    this.context = context;
-    this.floor = new SnowSurface({ x: 0, baseY: height, width, rounded: false, settings: FLOOR });
+    this.painter.resize(width, height, ratio);
+    this.floor = new SnowBank({ x: 0, baseY: height, width, settings: FLOOR });
     this.setFloorLimit(FLOOR.maxHeight);
   }
 
   setFloorLimit(maxHeight) {
     this.floor.setMaxHeight(maxHeight);
     this.depositScale = Math.max(1, Math.sqrt(maxHeight / FLOOR.maxHeight));
-    this.floorFill = this.context.createLinearGradient(0, this.height - maxHeight, 0, this.height);
-    this.floorFill.addColorStop(0, '#ffffff');
-    this.floorFill.addColorStop(1, '#d3e0f0');
   }
 
   // 움직이지 않은 아이콘의 눈은 유지하고, 옮겨진 아이콘의 눈은 털어낸다.
@@ -87,15 +88,18 @@ export class Surfaces {
   }
 
   meltAround(x, y, dt) {
-    let melted = this.floor.meltAround(x, y, FIRE.radius, FIRE.snowMeltSpeed, FIRE.buriedMeltRate, dt);
-    for (const icon of this.icons) melted += icon.meltAround(x, y, FIRE.radius, FIRE.iconMeltSpeed, 0, dt);
+    let melted = this.floor.meltAround(x, y, FIRE.radius, FIRE.snowMeltSpeed, dt);
+    if (melted > 0) this.disturbedFor = 0;
+    for (const icon of this.icons) melted += icon.meltAround(x, y, FIRE.radius, FIRE.iconMeltSpeed, dt);
     return melted;
   }
 
   update(dt, { settings, cursor, wind, snowing }) {
     const floorLimit = (this.height * settings.snowDepth) / 100;
     if (floorLimit !== this.floor.maxHeight) this.setFloorLimit(floorLimit);
+    this.disturbedFor += dt;
     this.floor.update(dt);
+    this.releasePuffs();
     for (const icon of this.icons) icon.update(dt);
     if (!snowing) {
       this.floor.melt(SURFACE.meltSpeed * dt * Math.max(1, this.floor.peak / FLOOR.maxHeight));
@@ -104,6 +108,14 @@ export class Surfaces {
     // 불이 켜져 있으면 눈을 흩날리는 대신 녹인다.
     if (!settings.fireEnabled && cursor.present && cursor.speed > CURSOR.scatterSpeed) this.scatter(dt, cursor);
     this.erode(dt, wind.speed);
+  }
+
+  // 무너진 자리에서 눈가루가 피어오른다.
+  releasePuffs() {
+    for (const { x, y } of this.floor.puffs) {
+      this.snowfall.addLoose(x, y - 2, randomBetween(-45, 45), -randomBetween(20, 90));
+    }
+    this.floor.puffs.length = 0;
   }
 
   // 커서가 빠르게 스치면 쌓인 눈이 진행 방향으로 흩날린다.
@@ -115,6 +127,7 @@ export class Surfaces {
       if (y < surface.topAt(x) - CURSOR.scatterRadius / 2 || y > surface.baseY + CURSOR.scatterRadius / 2) continue;
       const depth = CURSOR.scatterRate * dt * Math.min(3, cursor.speed / CURSOR.scatterSpeed);
       const removed = surface.remove(x, CURSOR.scatterRadius, depth);
+      if (surface === this.floor) this.disturbedFor = 0;
       const count = Math.min(8, Math.ceil(removed / 14));
       for (let index = 0; index < count; index++) {
         this.snowfall.addLoose(
@@ -138,10 +151,10 @@ export class Surfaces {
   }
 
   draw(context) {
-    this.floor.draw(context, this.floorFill);
+    this.painter.drawBank(context, this.floor, isPileActive(this.floor, this.disturbedFor));
     for (const icon of this.icons) {
       const isBuried = this.floor.topAt(icon.x + icon.width / 2) < icon.baseY;
-      if (!isBuried) icon.draw(context, '#f6faff');
+      if (!isBuried) this.painter.drawCap(context, icon);
     }
   }
 
