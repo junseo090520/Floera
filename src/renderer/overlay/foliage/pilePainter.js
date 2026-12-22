@@ -45,10 +45,11 @@ function createTile(kind, sprites) {
       }
     }
   }
-  return tile;
+  return tile.transferToImageBitmap();
 }
 
 // 쌓인 잎을 그린다. 내려앉은 잎을 그 자리에 한 번씩 찍어 남기므로, 떨어진 잎들이 그대로 더미가 된다.
+// 보여 줄 그림(shown)은 바뀌었을 때만 고정된 이미지로 만든다. 캔버스를 바로 옮겨 그리면 매번 사본이 생겨 느리다.
 // 잎 사이로 비는 곳은 뒤에서 무늬로 메우고, 더미가 낮아지면 표면의 잎을 한 장씩 걷어 낸다.
 export class PilePainter {
   constructor(kind, sprites) {
@@ -57,17 +58,18 @@ export class PilePainter {
     this.averageRadius = (kind.minRadius + kind.maxRadius) / 2;
     this.canvas = new OffscreenCanvas(1, 1);
     this.context = this.canvas.getContext('2d');
+    this.shown = null;
     this.pattern = null;
+    this.sinceRefresh = 0;
+    // 자리 잡은 잎을 합치는 프레임인지
+    this.isRefreshing = false;
   }
 
   resize(width, height, ratio) {
     this.width = width;
     this.height = height;
     this.ratio = ratio;
-    this.canvas.width = Math.round(width * ratio);
-    this.canvas.height = Math.round(height * ratio);
-    this.context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    this.context.imageSmoothingQuality = 'medium';
+    this.release();
     this.spacing = this.averageRadius * PILE.coverSpacing;
     // 자리마다 잎으로 덮여 있는 높이
     this.covered = new Float32Array(Math.ceil(width / this.spacing) + 1);
@@ -83,12 +85,36 @@ export class PilePainter {
 
   clear() {
     if (this.isBlank) return;
-    this.context.clearRect(0, 0, this.width, this.height);
+    this.release();
     this.covered.fill(0);
     for (const leaves of this.surfaceLeaves) leaves.length = 0;
     this.filled = null;
     this.fillers.length = 0;
     this.isBlank = true;
+  }
+
+  release() {
+    this.canvas.width = 1;
+    this.canvas.height = 1;
+    this.shown?.close();
+    this.shown = null;
+    this.top = this.height;
+    this.isDirty = false;
+  }
+
+  // 더미가 닿을 수 있는 높이만큼만 캔버스를 잡는다. 더 높아지면 그린 것을 옮기며 늘린다.
+  fitTo(pile) {
+    const needed = Math.max(pile.maxHeight, pile.peak) + this.kind.maxRadius * PILE.overhang;
+    const top = Math.max(0, Math.floor(pile.baseY - needed));
+    if (top >= this.top) return;
+    const { canvas: previous, top: previousTop, ratio } = this;
+    this.top = top;
+    this.canvas = new OffscreenCanvas(Math.round(this.width * ratio), Math.round((this.height - top) * ratio));
+    this.context = this.canvas.getContext('2d');
+    if (previousTop < this.height) this.context.drawImage(previous, 0, Math.round((previousTop - top) * ratio));
+    this.context.setTransform(ratio, 0, 0, ratio, 0, -top * ratio);
+    this.context.imageSmoothingQuality = 'medium';
+    this.isDirty = true;
   }
 
   // 무늬는 메모리를 쓰므로 잎이 처음 쌓일 때 만든다.
@@ -109,6 +135,7 @@ export class PilePainter {
   place(pile, x, paint) {
     paint(this.context);
     this.isBlank = false;
+    this.isDirty = true;
     this.order += 1;
     const slot = Math.min(this.covered.length - 1, Math.max(0, Math.round(x / this.spacing)));
     const leaves = this.surfaceLeaves[slot];
@@ -130,7 +157,12 @@ export class PilePainter {
 
   // 잎이 줄어든 자리는 지우고, 잎 없이 높아진 자리에는 잎을 채운다.
   update(dt, pile) {
-    this.fillBody(pile);
+    this.sinceRefresh += dt;
+    this.isRefreshing = this.sinceRefresh >= PILE.refreshSeconds;
+    if (this.isRefreshing) this.sinceRefresh = 0;
+    if (this.isBlank && pile.peak === 0 && !this.isRefreshing) return;
+    this.fitTo(pile);
+    if (this.isRefreshing) this.fillBody(pile);
     const erosion = this.averageRadius * PILE.erosionStep;
     const gap = this.averageRadius * PILE.coverGap;
     const eroded = [];
@@ -140,11 +172,11 @@ export class PilePainter {
       else if (height > this.covered[slot] + gap) this.addFiller(pile, slot, height);
     }
     this.erode(pile, eroded);
-    for (const filler of this.fillers) {
-      filler.age += dt;
-      if (filler.age >= PILE.fillerSeconds) this.placeLoose(pile, filler);
-    }
-    this.fillers = this.fillers.filter(({ age }) => age < PILE.fillerSeconds);
+    for (const filler of this.fillers) filler.age += dt;
+    if (!this.isRefreshing) return;
+    const isDone = ({ age }) => age >= PILE.fillerSeconds;
+    for (const filler of this.fillers) if (isDone(filler)) this.placeLoose(pile, filler);
+    this.fillers = this.fillers.filter((filler) => !isDone(filler));
   }
 
   createLoose(x, y) {
@@ -186,6 +218,7 @@ export class PilePainter {
     }
     const first = slots[0] - margin;
     const last = slots.at(-1) + margin;
+    this.isDirty = true;
     context.save();
     this.clipSurface(pile, first * spacing, last * spacing);
     context.clearRect(0, 0, this.width, this.height);
@@ -242,23 +275,38 @@ export class PilePainter {
       context.globalCompositeOperation = 'source-over';
       this.filled = outline;
       this.isBlank = false;
+      this.isDirty = true;
     }
     for (let index = 0; index < heights.length; index++) this.filled[index] = Math.min(this.filled[index], heights[index]);
   }
 
   draw(target, pile) {
     if (this.isBlank && this.fillers.length === 0) return;
+    if (this.isDirty || !this.shown) this.compose(pile);
     const { ratio, width, height } = this;
-    const top = Math.max(0, Math.floor((pile.baseY - pile.peak - this.kind.maxRadius * PILE.overhang) * ratio));
+    const rows = this.shown.height;
+    // 비어 있는 위쪽은 옮기지 않는다.
+    const skipped = Math.min(rows, Math.max(0, Math.floor((pile.baseY - pile.peak - this.kind.maxRadius * PILE.overhang - this.top) * ratio)));
+    const top = this.top + skipped / ratio;
     target.globalAlpha = pile.opacity;
-    target.drawImage(this.canvas, 0, top, this.canvas.width, this.canvas.height - top, 0, top / ratio, width, height - top / ratio);
+    if (rows > skipped) target.drawImage(this.shown, 0, skipped, this.shown.width, rows - skipped, 0, top, width, height - top);
     for (const filler of this.fillers) {
       target.globalAlpha = pile.opacity * Math.min(1, filler.age / PILE.fillerSeconds);
       drawFlatLeaf(target, filler.sprite, filler.x, filler.y, filler.radius, filler.angle, filler.squeeze);
     }
-    target.globalAlpha = pile.opacity;
-    this.drawShade(target, pile);
     target.globalAlpha = 1;
+  }
+
+  compose(pile) {
+    const { canvas, ratio, top } = this;
+    const composed = new OffscreenCanvas(canvas.width, canvas.height);
+    const context = composed.getContext('2d');
+    context.drawImage(canvas, 0, 0);
+    context.setTransform(ratio, 0, 0, ratio, 0, -top * ratio);
+    this.drawShade(context, pile);
+    this.shown?.close();
+    this.shown = composed.transferToImageBitmap();
+    this.isDirty = false;
   }
 
   // 깊은 곳일수록 그늘을 겹친다.

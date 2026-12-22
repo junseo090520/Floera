@@ -24,7 +24,7 @@ export function createSprites({ shape, palettes }) {
     context.lineCap = 'round';
     context.lineJoin = 'round';
     SHAPES[shape](context, palette);
-    return sprite;
+    return sprite.transferToImageBitmap();
   });
 }
 
@@ -37,7 +37,7 @@ export function createShaded(sprites, shade) {
     context.globalCompositeOperation = 'source-atop';
     context.fillStyle = shade;
     context.fillRect(0, 0, shaded.width, shaded.height);
-    return [sprite, shaded];
+    return [sprite, shaded.transferToImageBitmap()];
   }));
 }
 
@@ -117,11 +117,22 @@ export function drawPiece(context, { x, y, radius, angle, flip, settled, slope, 
   const direction = facing < 0 ? -1 : 1;
   const width = Math.max(FOLIAGE.minFacing, Math.abs(facing));
   context.save();
-  context.translate(x, y);
-  context.rotate(slope * settled);
-  context.scale(1, 1 - (1 - flatness) * settled);
-  context.rotate(angle);
-  context.scale(direction * (width + (1 - width) * settled), 1);
+  // 기울기 × 납작함 × 회전 × 뒤집힘을 미리 곱해 한 번에 적용한다.
+  const tilt = slope * settled;
+  const flat = 1 - (1 - flatness) * settled;
+  const across = direction * (width + (1 - width) * settled);
+  const cosTilt = Math.cos(tilt);
+  const sinTilt = Math.sin(tilt);
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  context.transform(
+    (cosTilt * cos - sinTilt * flat * sin) * across,
+    (sinTilt * cos + cosTilt * flat * sin) * across,
+    -cosTilt * sin - sinTilt * flat * cos,
+    -sinTilt * sin + cosTilt * flat * cos,
+    x,
+    y,
+  );
   context.drawImage(sprite, -size, -size, size * 2, size * 2);
   context.restore();
 }

@@ -1,5 +1,5 @@
 // 모니터마다 투명 오버레이 창을 하나씩 만들고, 바탕화면 상태를 렌더러에 전달한다.
-const { BrowserWindow, ipcMain, screen } = require('electron');
+const { BrowserWindow, ipcMain, powerMonitor, screen } = require('electron');
 const path = require('node:path');
 const desktop = require('./windowsDesktop');
 
@@ -9,6 +9,7 @@ const ICON_CHECK_MS = 2000;
 const ICON_DROP_CHECKS_MS = [80, 500];
 const CURSOR_ACTIVE_MS = 16;
 const CURSOR_IDLE_MS = 100;
+const CURSOR_PAUSED_MS = 300;
 const CURSOR_IDLE_AFTER_MS = 500;
 const VISIBILITY_GRID = { columns: 12, rows: 8 };
 
@@ -16,6 +17,7 @@ const VISIBILITY_GRID = { columns: 12, rows: 8 };
 let overlays = [];
 let settings = null;
 let running = false;
+let isScreenLocked = false;
 let desktopTimer = null;
 let iconTimer = null;
 let cursorTimer = null;
@@ -67,6 +69,7 @@ function createOverlay(display) {
     overlay.ready = true;
     overlay.iconsJson = '';
     send(overlay, 'overlay:settings', settings);
+    send(overlay, 'overlay:power', powerMonitor.isOnBatteryPower());
     desktop.placeAboveDesktop([window]);
     send(overlay, 'overlay:render-mode', overlay.renderMode);
     checkDesktop();
@@ -120,7 +123,7 @@ function checkDesktop() {
   const focused = desktop.isDesktopFocused();
   for (const overlay of active) {
     let mode = 'paused';
-    if (isDesktopVisibleOn(overlay.display, hwnds)) {
+    if (!isScreenLocked && isDesktopVisibleOn(overlay.display, hwnds)) {
       mode = focused || lastCursor.overlay === overlay ? 'active' : 'background';
     }
     if (mode === overlay.renderMode) continue;
@@ -187,7 +190,8 @@ function trackCursor() {
   }
   watchIconDrop();
   const tracking = lastCursor.overlay && now - lastCursor.movedAt < CURSOR_IDLE_AFTER_MS;
-  cursorTimer = setTimeout(trackCursor, tracking ? CURSOR_ACTIVE_MS : CURSOR_IDLE_MS);
+  const idle = overlays.every(({ renderMode }) => renderMode === 'paused') ? CURSOR_PAUSED_MS : CURSOR_IDLE_MS;
+  cursorTimer = setTimeout(trackCursor, tracking ? CURSOR_ACTIVE_MS : idle);
 }
 
 function startEffects() {
@@ -222,6 +226,15 @@ function applySettings(newSettings) {
 function start() {
   for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
     screen.on(event, () => running && scheduleRebuild());
+  }
+  for (const [event, isOnBattery] of [['on-battery', true], ['on-ac', false]]) {
+    powerMonitor.on(event, () => overlays.forEach((overlay) => send(overlay, 'overlay:power', isOnBattery)));
+  }
+  for (const [event, isLocked] of [['lock-screen', true], ['unlock-screen', false]]) {
+    powerMonitor.on(event, () => {
+      isScreenLocked = isLocked;
+      checkDesktop();
+    });
   }
   // 커서가 눈더미, 눈덩이, 눈에 덮인 아이콘 위에 있을 때만 클릭을 받고, 그 외에는 바탕화면으로 통과시킨다.
   ipcMain.on('overlay:set-interactive', (event, interactive) => {

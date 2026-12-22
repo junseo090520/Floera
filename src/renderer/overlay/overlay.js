@@ -4,6 +4,7 @@ import { Cursor } from './cursor.js';
 import { Fire } from './fire.js';
 import { Foliage } from './foliage/foliage.js';
 import { Sacks } from './foliage/sacks.js';
+import { FrameLoop } from './frameLoop.js';
 import { Rain } from './rain.js';
 import { Gifts } from './santa/gifts.js';
 import { Santa } from './santa/santa.js';
@@ -33,16 +34,23 @@ snowballs.onUndress = (accessory, x, y) => gifts.addItem(accessory, x, y);
 
 let settings = null;
 let renderMode = 'paused';
-let frameRequest = 0;
-let lastFrame = 0;
+let onBattery = false;
 let interactive = false;
+let lastInteraction = -Infinity;
+
+// 장면을 그리는 해상도만 바꾼다. 쌓인 눈이나 눈사람은 그대로 남는다.
+function resizeCanvas() {
+  const { innerWidth, innerHeight, devicePixelRatio } = window;
+  const ratio = onBattery ? Math.min(devicePixelRatio, Math.max(1, devicePixelRatio * FRAME.batteryResolution)) : devicePixelRatio;
+  canvas.width = Math.round(innerWidth * ratio);
+  canvas.height = Math.round(innerHeight * ratio);
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+}
 
 function resize() {
   const { innerWidth: width, innerHeight: height, devicePixelRatio: ratio } = window;
   if (width === 0 || height === 0) return;
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(height * ratio);
-  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  resizeCanvas();
   for (const layer of [snowfall, rain, petals, leaves, sacks, truck, snowballs, gifts, santa]) layer.resize(width, height, ratio);
   surfaces.resize(width, height, ratio);
 }
@@ -87,26 +95,25 @@ function draw() {
   if (!fire.isEmpty) fire.draw(context);
 }
 
-function renderFrame(now) {
-  frameRequest = requestAnimationFrame(renderFrame);
-  const fps = renderMode === 'active' ? FRAME.activeFps : FRAME.backgroundFps;
-  const elapsed = now - lastFrame;
-  if (elapsed < 1000 / fps - FRAME.toleranceMs) return;
-  lastFrame = now;
-  if (elapsed > 0) update(Math.min(elapsed / 1000, FRAME.maxStep), now);
+function renderFrame(now, dt) {
+  if (dt > 0) update(dt, now);
   draw();
   updateInteractive();
+  const isTouching = gifts.held || sacks.held || snowballs.held || fire.active || (cursor.present && cursor.speed > 0);
+  if (isTouching) lastInteraction = now;
 }
 
+function getFps() {
+  if (renderMode === 'background') return onBattery ? FRAME.batteryBackgroundFps : FRAME.backgroundFps;
+  if (performance.now() - lastInteraction < FRAME.interactiveSeconds * 1000) return FRAME.interactiveFps;
+  return onBattery ? FRAME.batteryAmbientFps : FRAME.ambientFps;
+}
+
+const loop = new FrameLoop(renderFrame, getFps);
+
 function updateLoop() {
-  const shouldRun = settings !== null && renderMode !== 'paused';
-  if (shouldRun && !frameRequest) {
-    lastFrame = performance.now();
-    frameRequest = requestAnimationFrame(renderFrame);
-  } else if (!shouldRun && frameRequest) {
-    cancelAnimationFrame(frameRequest);
-    frameRequest = 0;
-  }
+  if (settings !== null && renderMode !== 'paused') loop.start();
+  else loop.stop();
 }
 
 // 선물, 자루, 잡을 수 있는 눈과 잎, 눈이나 잎에 덮인 아이콘 위에 커서가 있을 때만 창이 클릭을 받도록 요청한다.
@@ -114,7 +121,8 @@ function updateInteractive() {
   const isOverGift = cursor.present && gifts.findAt(cursor.x, cursor.y) !== null;
   const next = gifts.held !== null || sacks.held !== null || snowballs.held !== null || isOverGift
     || (cursor.present && (sacks.capturesPointer(cursor.x, cursor.y) || snowballs.capturesPointer(cursor.x, cursor.y)));
-  canvas.style.cursor = isOverGift ? 'pointer' : 'default';
+  const pointer = isOverGift ? 'pointer' : 'default';
+  if (canvas.style.cursor !== pointer) canvas.style.cursor = pointer;
   if (next === interactive) return;
   interactive = next;
   window.floera.setInteractive(interactive);
@@ -151,6 +159,12 @@ window.floera.onSettings((newSettings) => {
 window.floera.onRenderMode((mode) => {
   renderMode = mode;
   updateLoop();
+});
+window.floera.onPower((isOnBattery) => {
+  if (isOnBattery === onBattery) return;
+  onBattery = isOnBattery;
+  resizeCanvas();
+  loop.measureRefresh();
 });
 window.floera.onIcons((icons) => surfaces.setIcons(icons));
 window.floera.onCursor((position) => cursor.move(position, performance.now()));

@@ -51,6 +51,9 @@ export class ScenePreview {
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.resize();
     window.addEventListener('resize', () => this.resize());
+    // 설정 창을 보고 있지 않을 때는 미리보기를 멈춘다.
+    window.addEventListener('blur', () => this.stop());
+    window.addEventListener('focus', () => this.resume());
   }
 
   resize() {
@@ -70,10 +73,14 @@ export class ScenePreview {
     const isFirst = this.settings === null;
     this.settings = settings;
     // 처음 열었을 때와 움직임을 줄인 환경에서는 채워진 장면을 바로 보여 준다.
-    if (isFirst || this.reducedMotion) this.skipAhead();
-    if (settings.enabled && !this.reducedMotion) this.start();
-    else this.stop();
+    if (isFirst || this.reducedMotion || !document.hasFocus()) this.skipAhead();
+    this.resume();
     this.draw();
+  }
+
+  resume() {
+    if (this.settings?.enabled && !this.reducedMotion && document.hasFocus()) this.start();
+    else this.stop();
   }
 
   skipAhead() {

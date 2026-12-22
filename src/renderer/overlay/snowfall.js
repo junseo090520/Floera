@@ -15,7 +15,7 @@ function createSprite() {
   gradient.addColorStop(1, 'rgba(190, 210, 235, 0)');
   context.fillStyle = gradient;
   context.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
-  return sprite;
+  return sprite.transferToImageBitmap();
 }
 
 // 하늘에서 내리는 눈송이와, 흩날려 떨어져 나온 눈송이(loose)를 함께 관리한다.

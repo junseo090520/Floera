@@ -33,7 +33,9 @@ export class Surfaces {
 
   // 눈과 잎 가운데 가장 높이 쌓인 표면
   groundAt(x) {
-    return Math.min(this.floor.topAt(x), ...this.leafPiles.map((pile) => pile.topAt(x)));
+    let top = this.floor.topAt(x);
+    for (const pile of this.leafPiles) top = Math.min(top, pile.topAt(x));
+    return top;
   }
 
   // 제자리에 있는 아이콘의 눈은 그대로 두고, 옮긴 아이콘에는 눈이 따라가게 한다.

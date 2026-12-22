@@ -33,7 +33,7 @@ function createTexture() {
     const size = randomBetween(0.5, 1.3);
     context.fillRect(Math.random() * TEXTURE_SIZE, Math.random() * TEXTURE_SIZE, size, size);
   }
-  return texture;
+  return texture.transferToImageBitmap();
 }
 
 function createFluff() {
@@ -46,7 +46,7 @@ function createFluff() {
   gradient.addColorStop(1, 'rgba(240, 246, 253, 0)');
   context.fillStyle = gradient;
   context.fillRect(0, 0, FLUFF_SIZE, FLUFF_SIZE);
-  return fluff;
+  return fluff.transferToImageBitmap();
 }
 
 // 표면을 따라가는 선. depth만큼 아래로 내리면 눈 속의 음영 경계가 된다.
@@ -70,7 +70,7 @@ export class SnowPainter {
     this.canvas = new OffscreenCanvas(1, 1);
     this.context = this.canvas.getContext('2d');
     this.pattern = this.context.createPattern(this.texture, 'repeat');
-    this.framesSincePaint = Infinity;
+    this.lastPaint = -Infinity;
     this.paintedTop = 0;
   }
 
@@ -78,16 +78,29 @@ export class SnowPainter {
     this.width = width;
     this.height = height;
     this.ratio = ratio;
-    this.canvas.width = Math.round(width * ratio);
-    this.canvas.height = Math.round(height * ratio);
-    this.context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    this.framesSincePaint = Infinity;
+    this.release();
     const count = Math.ceil(width / PAINT.fluffSpacing) + 1;
     this.fluffs = Array.from({ length: count }, (_, index) => ({
       x: index * PAINT.fluffSpacing + randomBetween(-2, 2),
       sink: randomBetween(0.8, 2.6),
       size: randomBetween(PAINT.minFluff, PAINT.maxFluff),
     }));
+  }
+
+  // 화면 크기의 캔버스는 메모리를 많이 쓰므로 눈이 쌓여 있는 동안에만 가진다.
+  allocate() {
+    if (this.isAllocated) return;
+    this.isAllocated = true;
+    this.canvas.width = Math.round(this.width * this.ratio);
+    this.canvas.height = Math.round(this.height * this.ratio);
+    this.context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+  }
+
+  release() {
+    this.isAllocated = false;
+    this.canvas.width = 1;
+    this.canvas.height = 1;
+    this.lastPaint = -Infinity;
   }
 
   fillBelow(context, bank, depth, waviness) {
@@ -100,9 +113,16 @@ export class SnowPainter {
   }
 
   drawBank(target, bank, isActive) {
-    this.framesSincePaint += 1;
-    if (bank.peak < PAINT.minVisiblePeak) return;
-    if (isActive || this.framesSincePaint >= PAINT.idleRepaintFrames) this.paintBank(bank);
+    if (bank.peak < PAINT.minVisiblePeak) {
+      if (this.isAllocated) this.release();
+      return;
+    }
+    const now = performance.now();
+    if (isActive || now - this.lastPaint >= PAINT.idleRepaintSeconds * 1000) {
+      this.allocate();
+      this.paintBank(bank);
+      this.lastPaint = now;
+    }
     const { ratio, width, height } = this;
     const top = Math.floor(this.paintedTop * ratio);
     const rows = this.canvas.height - top;
@@ -116,7 +136,6 @@ export class SnowPainter {
     const clearTop = Math.min(top, this.paintedTop);
     context.clearRect(0, clearTop, width, height - clearTop);
     this.paintedTop = top;
-    this.framesSincePaint = 0;
 
     const body = context.createLinearGradient(0, top, 0, bank.baseY);
     body.addColorStop(0, PAINT.topColor);

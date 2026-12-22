@@ -1,12 +1,26 @@
 import { RAIN } from './config.js';
 import { randomBetween } from './random.js';
 
-const DROP_COLOR = '190, 212, 236';
+const DROP_COLOR = 'rgb(190, 212, 236)';
+const STREAK = { width: 8, height: 64 };
+
+// 선을 매번 그리면 느리므로 빗줄기와 물방울을 미리 그려 두고 늘여서 찍는다.
+function createSprite(width, height) {
+  const sprite = new OffscreenCanvas(width, height);
+  const context = sprite.getContext('2d');
+  context.fillStyle = DROP_COLOR;
+  context.beginPath();
+  context.roundRect(0, 0, width, height, width / 2);
+  context.fill();
+  return sprite.transferToImageBitmap();
+}
 
 export class Rain {
   constructor() {
     this.drops = [];
     this.splashes = [];
+    this.streak = createSprite(STREAK.width, STREAK.height);
+    this.dot = createSprite(STREAK.width, STREAK.width);
   }
 
   resize(width, height) {
@@ -80,29 +94,27 @@ export class Rain {
   draw(context, settings, windSpeed) {
     const scale = settings.particleSize / 100;
     const speedScale = settings.fallSpeed / 100;
-    context.lineCap = 'round';
-    // 같은 굵기와 투명도의 빗방울은 한 번에 그려 호출 횟수를 줄인다.
+    const middleSpeed = (RAIN.minSpeed + RAIN.maxSpeed) / 2;
     for (let level = 0; level < RAIN.depthLevels; level++) {
-      context.beginPath();
+      const width = (0.7 + level * 0.35) * scale;
+      // 바람에 기운 정도만큼 좌표를 비스듬히 기울여 놓고 세로로 찍는다.
+      const slant = windSpeed / (middleSpeed * speedScale);
+      context.save();
+      context.transform(1, 0, slant, 1, 0, 0);
+      context.globalAlpha = 0.3 + level * 0.14;
       for (const drop of this.drops) {
         if (drop.level !== level || drop.y < 0) continue;
         const length = drop.length * scale;
-        const slant = (windSpeed * drop.windFactor) / (drop.speed * speedScale);
-        context.moveTo(drop.x, drop.y);
-        context.lineTo(drop.x - slant * length, drop.y - length);
+        context.drawImage(this.streak, drop.x - slant * drop.y - width / 2, drop.y - length, width, length);
       }
-      context.lineWidth = (0.7 + level * 0.35) * scale;
-      context.strokeStyle = `rgba(${DROP_COLOR}, ${0.3 + level * 0.14})`;
-      context.stroke();
+      context.restore();
     }
-    context.fillStyle = `rgba(${DROP_COLOR}, 0.65)`;
-    context.beginPath();
+    context.globalAlpha = 0.65;
     for (const splash of this.splashes) {
-      const radius = 1.1 * scale * (1 - splash.age / RAIN.splashLifetime);
-      context.moveTo(splash.x + radius, splash.y);
-      context.arc(splash.x, splash.y, Math.max(0, radius), 0, Math.PI * 2);
+      const radius = Math.max(0, 1.1 * scale * (1 - splash.age / RAIN.splashLifetime));
+      context.drawImage(this.dot, splash.x - radius, splash.y - radius, radius * 2, radius * 2);
     }
-    context.fill();
+    context.globalAlpha = 1;
   }
 
   get isEmpty() {
