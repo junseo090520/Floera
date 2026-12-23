@@ -96,11 +96,20 @@ export class Snowballs {
     return floor.heightAt(x) >= FLOOR.minGrabHeight && depth >= -FLOOR.grabMargin && depth <= FLOOR.grabDepth;
   }
 
+  // 이 지점에 창이나 아이콘 위에 쌓인 눈이 있으면 그 면을 반환한다. 눈 아래의 아이콘 그림은 포함하지 않는다.
+  perchSnowAt(x, y) {
+    return this.surfaces.perches.find((perch) => (
+      perch.contains(x) && perch.heightAt(x) >= BALL.minPerchSnow && y <= perch.baseY && y >= perch.topAt(x) - BALL.perchGrabMargin
+    )) ?? null;
+  }
+
   // 바탕화면 대신 이 창이 클릭을 받아야 하는 지점인지 확인한다.
   // 눈덩이, 눈사람, 눈에 가려진 아이콘은 클릭되지 않게 막고, 보이는 아이콘은 클릭이 우선한다.
   capturesPointer(x, y) {
     if (this.ballAt(x, y) !== null || this.surfaces.isBuriedIcon(x, y)) return true;
-    if (this.isFireOn || this.surfaces.isOverIcon(x, y)) return false;
+    if (this.isFireOn) return false;
+    if (this.perchSnowAt(x, y)) return true;
+    if (this.surfaces.isOverIcon(x, y)) return false;
     return this.isSnowPile(x, y);
   }
 
@@ -114,9 +123,10 @@ export class Snowballs {
     this.grabOffset.y = this.held ? this.held.y - y : 0;
     this.heldGround = this.held?.grounded && !this.held.perch ? this.groundFor(this.held) : null;
     if (this.held) Object.assign(this.held, { perch: null, fallsSoftly: false });
-    this.gathering = this.held === null && this.isSnowPile(x, y);
+    const perch = this.held ? null : this.perchSnowAt(x, y);
+    this.gathering = this.held === null && (perch !== null || this.isSnowPile(x, y));
     if (this.gathering) {
-      this.held = { x, y, vx: 0, vy: 0, radius: 1, upper: [], wear: {}, angle: 0, grounded: false };
+      this.held = { x, y, vx: 0, vy: 0, radius: 1, upper: [], wear: {}, angle: 0, grounded: false, perch };
       this.balls.push(this.held);
       if (this.balls.length > BALL.maxCount) this.crumble(this.balls.find((ball) => ball !== this.held && !isSnowman(ball)) ?? this.balls[0]);
     }
@@ -129,15 +139,21 @@ export class Snowballs {
     this.pointer.y = y;
     const { floor } = this.surfaces;
     // 다 자란 눈덩이는 더 굴려도 눈을 파내지 않는다.
-    if (!this.gathering || this.held.radius >= BALL.maxRadius || y < floor.topAt(x) - BALL.gatherRadius) return;
+    if (!this.gathering) return;
+    this.held.perch = this.surfaces.perches.find((perch) => perch.contains(x) && Math.abs(y - perch.topAt(x)) <= BALL.gatherRadius) ?? null;
+    const isNearFloor = y >= floor.topAt(x) - BALL.gatherRadius;
+    if (this.held.radius >= BALL.maxRadius || (!this.held.perch && !isNearFloor)) return;
     const depth = Math.min(BALL.gatherRate, moved * 0.25);
-    this.surfaces.disturbedFor = 0;
-    this.grow(this.held, floor.remove(x, BALL.gatherRadius, depth));
+    if (!this.held.perch) this.surfaces.disturbedFor = 0;
+    this.grow(this.held, (this.held.perch ?? floor).remove(x, BALL.gatherRadius, depth));
   }
 
   release() {
     // 창이나 아이콘의 위쪽 테두리에 걸쳐 놓으면 그 위에 올라간다.
-    if (this.held) this.held.perch = this.surfaces.findPerch(this.held.x, this.held.y, this.held.y + this.held.radius);
+    if (this.held) {
+      this.held.perch ??= this.surfaces.findPerch(this.held.x, this.held.y, this.held.y + this.held.radius);
+      if (this.held.perch && Math.abs(this.held.vx) < BALL.gentleSpeed) this.held.vx = 0;
+    }
     if (this.held && this.held.radius < BALL.minRadius) this.crumble(this.held);
     this.held = null;
     this.gathering = false;
@@ -263,7 +279,8 @@ export class Snowballs {
     const limit = BALL.maxThrowSpeed;
     ball.vx = clamp((ball.x - previousX) / dt, -limit, limit);
     ball.vy = clamp((ball.y - previousY) / dt, -limit, limit);
-    const ground = this.groundFor(ball);
+    // 창이나 아이콘 위에서 굴리는 동안에는 그 위에 얹혀 있게 한다.
+    const ground = this.gathering ? this.supportFor(ball) : this.groundFor(ball);
     if (!this.gathering) this.followGround(ball, ground);
     ball.grounded = ball.y >= ground;
     this.heldGround = ball.grounded ? ground : null;

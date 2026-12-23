@@ -163,6 +163,11 @@ export const BALL = {
   sinkRatio: 0.18,
   // 창이나 아이콘 위에서는 구르지 않고 곧 멈춘다.
   perchFriction: 5,
+  // 이보다 살살 놓으면 굴러떨어지지 않고 놓은 자리에 머문다.
+  gentleSpeed: 260,
+  // 창과 아이콘 위의 눈을 잡을 수 있는 최소 두께와, 눈 위쪽의 여유
+  minPerchSnow: 1.5,
+  perchGrabMargin: 5,
   // 받침이 없어져 떨어질 때의 최대 속도. breakSpeed보다 느려서 부서지지 않는다.
   softFallSpeed: 780,
 };
