@@ -151,6 +151,9 @@ export const SNOWMAN = {
   neckHeight: 0.85,
   // 장신구를 이 배율의 반지름 안에 놓으면 입혀진다.
   dressReach: 1.3,
+  // 모자를 눌러도 잡히는 범위. 머리 중심에서 위로 떨어진 거리와 크기를 머리 반지름에 대한 비율로 나타낸다.
+  hatOffset: 1.1,
+  hatRadius: 0.75,
   settleRate: 11,
   detailDuration: 0.6,
   slideFriction: 6,

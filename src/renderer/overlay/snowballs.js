@@ -79,8 +79,15 @@ export class Snowballs {
       for (let tier = 0; tier <= topTier(ball); tier++) {
         if (Math.hypot(ball.x - x, tierY(ball, tier) - y) <= tierRadius(ball, tier)) return true;
       }
-      return false;
+      return this.isOverHat(ball, x, y);
     }) ?? null;
+  }
+
+  isOverHat(ball, x, y) {
+    if (!ball.wear.head) return false;
+    const head = topTier(ball);
+    const radius = tierRadius(ball, head);
+    return Math.hypot(ball.x - x, tierY(ball, head) - radius * SNOWMAN.hatOffset - y) <= radius * SNOWMAN.hatRadius;
   }
 
   isSnowPile(x, y) {
@@ -90,11 +97,11 @@ export class Snowballs {
   }
 
   // 바탕화면 대신 이 창이 클릭을 받아야 하는 지점인지 확인한다.
-  // 눈에 덮인 아이콘은 클릭되지 않게 막고, 보이는 아이콘은 항상 클릭이 우선한다.
+  // 눈덩이, 눈사람, 눈에 가려진 아이콘은 클릭되지 않게 막고, 보이는 아이콘은 클릭이 우선한다.
   capturesPointer(x, y) {
-    if (this.surfaces.isBuriedIcon(x, y)) return true;
+    if (this.ballAt(x, y) !== null || this.surfaces.isBuriedIcon(x, y)) return true;
     if (this.isFireOn || this.surfaces.isOverIcon(x, y)) return false;
-    return this.ballAt(x, y) !== null || this.isSnowPile(x, y);
+    return this.isSnowPile(x, y);
   }
 
   press(x, y) {
