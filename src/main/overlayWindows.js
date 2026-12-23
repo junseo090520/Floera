@@ -2,6 +2,7 @@
 const { BrowserWindow, ipcMain, powerMonitor, screen } = require('electron');
 const path = require('node:path');
 const desktop = require('./windowsDesktop');
+const windowTracker = require('./windowTracker');
 
 const DESKTOP_CHECK_MS = 500;
 const ICON_CHECK_MS = 2000;
@@ -13,7 +14,7 @@ const CURSOR_PAUSED_MS = 300;
 const CURSOR_IDLE_AFTER_MS = 500;
 const VISIBILITY_GRID = { columns: 12, rows: 8 };
 
-// { window, display, hwnd, ready, renderMode, iconsJson, interactive }
+// { window, display, hwnd, ready, renderMode, iconsJson, ledgesJson, interactive }
 let overlays = [];
 let settings = null;
 let running = false;
@@ -59,6 +60,7 @@ function createOverlay(display) {
     ready: false,
     renderMode: 'paused',
     iconsJson: '',
+    ledgesJson: '',
     interactive: false,
   };
   window.setIgnoreMouseEvents(true);
@@ -68,6 +70,7 @@ function createOverlay(display) {
     window.showInactive();
     overlay.ready = true;
     overlay.iconsJson = '';
+    overlay.ledgesJson = '';
     send(overlay, 'overlay:settings', settings);
     send(overlay, 'overlay:power', powerMonitor.isOnBatteryPower());
     desktop.placeAboveDesktop([window]);
@@ -201,6 +204,7 @@ function startEffects() {
   desktopTimer = setInterval(checkDesktop, DESKTOP_CHECK_MS);
   iconTimer = setInterval(checkIcons, ICON_CHECK_MS);
   trackCursor();
+  windowTracker.start(() => overlays, send);
 }
 
 function stop() {
@@ -208,6 +212,7 @@ function stop() {
   clearInterval(desktopTimer);
   clearInterval(iconTimer);
   clearTimeout(cursorTimer);
+  windowTracker.stop();
   clearTimeout(rebuildTimer);
   dropTimers.forEach(clearTimeout);
   destroyOverlays();

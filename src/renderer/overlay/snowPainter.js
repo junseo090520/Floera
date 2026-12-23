@@ -1,4 +1,4 @@
-import { FLOOR, PAINT } from './config.js';
+import { FLOOR, PAINT, WINDOW } from './config.js';
 import { randomBetween } from './random.js';
 
 const TEXTURE_SIZE = 256;
@@ -249,6 +249,28 @@ export class SnowPainter {
     }
   }
 
+  // 창 위의 눈은 폭이 넓어 매번 그리면 느리므로, 모양이 달라졌을 때만 그림을 새로 만들어 옮겨 찍는다.
+  drawLedge(target, ledge) {
+    if (ledge.peak < PAINT.minVisiblePeak) return;
+    if (!ledge.painted || ledge.heights.some((height, index) => Math.abs(height - ledge.painted[index]) >= WINDOW.repaintStep)) this.paintLedge(ledge);
+    const { picture, x, baseY, maxHeight } = ledge;
+    target.drawImage(picture, x - LEDGE_PADDING, baseY - maxHeight - LEDGE_PADDING, picture.width / this.ratio, picture.height / this.ratio);
+  }
+
+  paintLedge(ledge) {
+    const { ratio } = this;
+    const { width, maxHeight } = ledge;
+    const canvas = new OffscreenCanvas(Math.ceil((width + LEDGE_PADDING * 2) * ratio), Math.ceil((maxHeight + LEDGE_PADDING * 2) * ratio));
+    const context = canvas.getContext('2d');
+    context.scale(ratio, ratio);
+    // 창이 움직여도 다시 그리지 않도록 자기 위치를 원점으로 그린다.
+    const { heights, columnWidth, peak } = ledge;
+    this.drawCap(context, { x: LEDGE_PADDING, baseY: maxHeight + LEDGE_PADDING, heights, columnWidth, peak, maxHeight });
+    ledge.picture?.close();
+    ledge.picture = canvas.transferToImageBitmap();
+    ledge.painted = heights.slice();
+  }
+
   // 아이콘 위의 눈. 물체를 감싼 것처럼 양 끝을 살짝 내린다.
   drawCap(context, cap) {
     if (cap.peak < 0.4) return;
@@ -275,5 +297,7 @@ export class SnowPainter {
     }
   }
 }
+
+const LEDGE_PADDING = 8;
 
 export const isPileActive = (bank, disturbedFor) => bank.isMoving || disturbedFor < FLOOR.disturbedSeconds;

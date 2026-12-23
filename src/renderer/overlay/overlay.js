@@ -1,5 +1,5 @@
 // 오버레이의 시작점: 메인 프로세스의 상태를 받아 장면을 갱신하고 그린다.
-import { FRAME, LEAF, PETAL } from './config.js';
+import { FRAME, LEAF, PETAL, WINDOW } from './config.js';
 import { Cursor } from './cursor.js';
 import { Fire } from './fire.js';
 import { Foliage } from './foliage/foliage.js';
@@ -105,11 +105,12 @@ function renderFrame(now, dt) {
   updateInteractive();
 }
 
-// 무언가를 끌고 있을 때는 손을 바로 따라오도록 더 자주 그린다.
+// 무언가를 끌거나 창을 옮길 때는 손을 바로 따라오도록 더 자주 그린다.
 function getFps() {
   const { fps, restFps } = getMode();
   const wanted = onBattery || renderMode === 'background' ? restFps : fps;
-  const isHolding = gifts.held || sacks.held || snowballs.held;
+  const isFollowing = surfaces.windowsMovedFor < WINDOW.followSeconds;
+  const isHolding = gifts.held || sacks.held || snowballs.held || isFollowing;
   return isHolding ? Math.max(wanted, FRAME.holdingFps) : wanted;
 }
 
@@ -172,6 +173,7 @@ window.floera.onPower((isOnBattery) => {
   loop.measureRefresh();
 });
 window.floera.onIcons((icons) => surfaces.setIcons(icons));
+window.floera.onWindows((windows) => surfaces.setWindows(windows));
 window.floera.onCursor((position) => cursor.move(position, performance.now()));
 
 resize();

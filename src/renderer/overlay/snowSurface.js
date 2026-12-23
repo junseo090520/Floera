@@ -15,6 +15,8 @@ export class SnowSurface {
     this.phases = [randomBetween(0, 6.28), randomBetween(0, 6.28), randomBetween(0, 6.28)];
     this.setMaxHeight(settings.maxHeight);
     this.peak = 0;
+    // 이번 프레임에 옆으로 움직인 거리. 움직이는 면만 바꾼다.
+    this.frameX = 0;
   }
 
   // 위치마다 쌓일 수 있는 두께를 다르게 해 평평하지 않은 눈더미를 만든다.
@@ -23,8 +25,11 @@ export class SnowSurface {
     this.maxHeight = maxHeight;
     this.capacity = this.heights.map((_, index) => {
       if (this.rounded) {
-        const offset = (index / (this.heights.length - 1)) * 2 - 1;
-        return maxHeight * Math.sqrt(1 - offset * offset);
+        const { edgeWidth = this.width / 2, unevenRatio = 0 } = this.settings;
+        const fromEnd = Math.min(index, this.heights.length - 1 - index) * this.columnWidth;
+        const offset = 1 - Math.min(1, fromEnd / edgeWidth);
+        const dip = unevenRatio * (1 + Math.sin(index / 9 + phases[0]) * 0.6 + Math.sin(index / 4 + phases[1]) * 0.4) / 2;
+        return maxHeight * Math.sqrt(1 - offset * offset) * (1 - dip);
       }
       const x = index * this.columnWidth;
       const wave = Math.sin(x / 260 + phases[0]) * 0.55

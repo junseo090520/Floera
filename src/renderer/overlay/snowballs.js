@@ -1,5 +1,5 @@
 import { getSlot } from './accessories/accessories.js';
-import { BALL, FIRE, FLOOR, SNOWMAN } from './config.js';
+import { BALL, FIRE, FLOOR, SNOWMAN, WINDOW } from './config.js';
 import { clamp, randomBetween } from './random.js';
 import {
   getStackResult, isAbove, isSnowman, resizeUpper, settle, shrinkTier, stack, tierRadius, tierY, topTier,
@@ -112,7 +112,8 @@ export class Snowballs {
     // 어느 부분을 잡아도 중심이 커서로 튀어 바닥에서 뜨지 않도록 잡은 위치를 유지한다.
     this.grabOffset.x = this.held ? this.held.x - x : 0;
     this.grabOffset.y = this.held ? this.held.y - y : 0;
-    this.heldGround = this.held?.grounded ? this.groundFor(this.held) : null;
+    this.heldGround = this.held?.grounded && !this.held.perch ? this.groundFor(this.held) : null;
+    if (this.held) Object.assign(this.held, { perch: null, fallsSoftly: false });
     this.gathering = this.held === null && this.isSnowPile(x, y);
     if (this.gathering) {
       this.held = { x, y, vx: 0, vy: 0, radius: 1, upper: [], wear: {}, angle: 0, grounded: false };
@@ -135,6 +136,8 @@ export class Snowballs {
   }
 
   release() {
+    // 창이나 아이콘의 위쪽 테두리에 걸쳐 놓으면 그 위에 올라간다.
+    if (this.held) this.held.perch = this.surfaces.findPerch(this.held.x, this.held.y, this.held.y + this.held.radius);
     if (this.held && this.held.radius < BALL.minRadius) this.crumble(this.held);
     this.held = null;
     this.gathering = false;
@@ -206,14 +209,16 @@ export class Snowballs {
       this.snowfall.burst(ball.x, ball.y + offsetY, Math.round(radius), 110, { vx: ball.vx * 0.25 });
     }
     const count = Math.min(70, Math.round(ball.radius * 2));
-    const scattered = { vx: ball.vx * 0.25, vy: -Math.abs(ball.vy) * 0.1, mass: (massOf(ball) * 0.4) / count };
+    const { floor } = this.surfaces;
+    const isNearFloor = ball.y + ball.radius * 2 > floor.topAt(ball.x);
+    // 높은 곳에서 부서지면 모두 눈송이가 되어 떨어진다.
+    const scattered = { vx: ball.vx * 0.25, vy: -Math.abs(ball.vy) * 0.1, mass: (massOf(ball) * (isNearFloor ? 0.4 : 1)) / count };
     for (let index = 0; index < count; index++) {
       const angle = randomBetween(0, Math.PI * 2);
       const distance = Math.random() * ball.radius;
       this.snowfall.burst(ball.x + Math.cos(angle) * distance, ball.y + Math.sin(angle) * distance, 1, 110, scattered);
     }
-    const { floor } = this.surfaces;
-    if (ball.y + ball.radius * 2 > floor.topAt(ball.x)) floor.pour(ball.x, massOf(ball) * 0.6, ball.radius * BALL.pourSpread, BALL.pourSeconds);
+    if (isNearFloor) floor.pour(ball.x, massOf(ball) * 0.6, ball.radius * BALL.pourSpread, BALL.pourSeconds);
   }
 
   update(dt, { settings, cursor, snowing }) {
@@ -243,7 +248,7 @@ export class Snowballs {
 
   // 눈이 높이 쌓여 바닥에 서 있는 눈사람의 머리가 화면 위쪽 끝에 닿았는지 확인한다.
   isPressedToTop(ball) {
-    if (!isSnowman(ball) || ball === this.held || !ball.grounded) return false;
+    if (!isSnowman(ball) || ball === this.held || !ball.grounded || ball.perch) return false;
     const head = topTier(ball);
     return tierY(ball, head) - tierRadius(ball, head) <= 0;
   }
@@ -281,18 +286,23 @@ export class Snowballs {
     if (!isSnowman(ball) && cursor.present && cursor.speed > 0 && Math.hypot(cursor.x - ball.x, cursor.y - ball.y) < ball.radius + 6) {
       ball.vx += (cursor.vx * BALL.cursorPush - ball.vx) * Math.min(1, 6 * dt);
     }
+    const previousY = ball.y;
+    this.ridePerch(ball);
     const previousX = ball.x;
     ball.vy += BALL.gravity * dt;
+    if (ball.fallsSoftly) ball.vy = Math.min(ball.vy, BALL.softFallSpeed);
     ball.x += ball.vx * dt;
     ball.y += ball.vy * dt;
     this.keepInside(ball);
-    const ground = this.groundFor(ball);
+    if (!ball.perch) ball.perch = this.surfaces.findPerch(ball.x, previousY + ball.radius - 1, ball.y + ball.radius);
+    const ground = this.supportFor(ball);
     ball.grounded = ball.y >= ground;
     if (!ball.grounded) {
       ball.angle += ((ball.x - previousX) / ball.radius) * 0.5;
       return;
     }
     ball.y = ground;
+    ball.fallsSoftly = false;
     if (ball.vy > BALL.breakSpeed) {
       this.crumble(ball);
       return;
@@ -300,10 +310,32 @@ export class Snowballs {
     if (ball.vy > 140) this.snowfall.burst(ball.x, ball.y + ball.radius * 0.8, 6, 70);
     ball.vy = ball.vy > 90 ? -ball.vy * BALL.bounce : 0;
     // 눈사람은 구르지 않고 미끄러지다 곧 멈춘다.
-    if (!isSnowman(ball)) ball.vx -= this.surfaces.floor.slopeAt(ball.x) * BALL.slopeForce * dt;
-    ball.vx *= Math.exp(-(isSnowman(ball) ? SNOWMAN.slideFriction : BALL.rollFriction) * dt);
+    if (!isSnowman(ball) && !ball.perch) ball.vx -= this.surfaces.floor.slopeAt(ball.x) * BALL.slopeForce * dt;
+    const rollFriction = ball.perch ? BALL.perchFriction : BALL.rollFriction;
+    ball.vx *= Math.exp(-(isSnowman(ball) ? SNOWMAN.slideFriction : rollFriction) * dt);
     if (Math.abs(ball.vx) < 3) ball.vx = 0;
     this.roll(ball, ball.x - previousX);
+  }
+
+  // 올라가 있는 창이 움직이면 함께 움직인다. 창이 없어지거나 가장자리를 벗어나면 떨어진다.
+  ridePerch(ball) {
+    const { perch } = ball;
+    if (!perch) return;
+    const isLost = !this.surfaces.perches.includes(perch) || Math.abs(perch.frameX) > WINDOW.slipDistance;
+    if (!isLost) ball.x += perch.frameX;
+    if (!isLost && perch.contains(ball.x)) return;
+    ball.perch = null;
+    ball.fallsSoftly = true;
+  }
+
+  // 공의 중심이 놓이는 높이. 바닥의 눈이 창이나 아이콘보다 높아지면 바닥으로 돌아온다.
+  supportFor(ball) {
+    const ground = this.groundFor(ball);
+    if (!ball.perch) return ground;
+    const onPerch = ball.perch.baseY - ball.perch.heightAt(ball.x) / 2 - ball.radius;
+    if (onPerch < ground) return onPerch;
+    ball.perch = null;
+    return ground;
   }
 
   // 눈더미에 살짝 파묻힌 높이. 공의 폭 전체에서 평균을 내 작은 굴곡에 흔들리지 않게 한다.
@@ -323,8 +355,9 @@ export class Snowballs {
     const isPushed = ball === this.held && !this.gathering;
     const rate = isPushed ? BALL.pushGatherRate : BALL.rollGatherRate;
     const depth = Math.min(1, Math.abs(distance) * 0.05) * rate;
-    this.surfaces.disturbedFor = 0;
-    this.grow(ball, this.surfaces.floor.remove(ball.x, ball.radius * 0.6, depth));
+    if (!ball.perch) this.surfaces.disturbedFor = 0;
+    const surface = ball.perch ?? this.surfaces.floor;
+    this.grow(ball, surface.remove(ball.x, ball.radius * 0.6, depth));
   }
 
   keepInside(ball) {

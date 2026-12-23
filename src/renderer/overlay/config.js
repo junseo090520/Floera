@@ -101,6 +101,32 @@ export const ICON = {
   sideInset: 1.5,
 };
 
+// 다른 창의 위쪽 테두리에 쌓이는 눈
+export const WINDOW = {
+  columnWidth: 4,
+  maxHeight: 18,
+  maxSlope: 0.7,
+  depositRadius: 26,
+  smoothRate: 0.6,
+  // 양 끝에서 이만큼에 걸쳐 둥글게 얇아진다.
+  edgeWidth: 24,
+  unevenRatio: 0.4,
+  // 창의 둥근 모서리를 피한다.
+  sideInset: 5,
+  // 창을 1px 옮길 때마다 떨어지는 눈의 비율과, 한 번에 떨어지는 최대 비율
+  shedPerPixel: 0.0014,
+  maxShed: 0.5,
+  // 떨어지는 눈송이 하나가 가져가는 면적
+  areaPerFlake: 45,
+  maxFlakesPerMove: 8,
+  maxFlakesOnClose: 70,
+  // 한 프레임에 이보다 빠르게 움직이면 위에 있던 것이 미끄러져 떨어진다.
+  slipDistance: 70,
+  // 창이 움직인 뒤 이 시간 동안은 눈이 잘 따라붙게 자주 그린다.
+  followSeconds: 0.5,
+  repaintStep: 0.8,
+};
+
 export const SURFACE = {
   relaxRate: 14,
   meltSpeed: 0.8,
@@ -135,6 +161,10 @@ export const BALL = {
   cursorPush: 0.5,
   meltPerSecond: 0.6,
   sinkRatio: 0.18,
+  // 창이나 아이콘 위에서는 구르지 않고 곧 멈춘다.
+  perchFriction: 5,
+  // 받침이 없어져 떨어질 때의 최대 속도. breakSpeed보다 느려서 부서지지 않는다.
+  softFallSpeed: 780,
 };
 
 export const SNOWMAN = {

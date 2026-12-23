@@ -1,4 +1,5 @@
-import { CURSOR, FIRE, FLOOR, ICON, SURFACE } from './config.js';
+import { CURSOR, FIRE, FLOOR, ICON, SURFACE, WINDOW } from './config.js';
+import { Ledge } from './ledge.js';
 import { randomBetween } from './random.js';
 import { SnowBank } from './snowBank.js';
 import { isPileActive, SnowPainter } from './snowPainter.js';
@@ -6,11 +7,15 @@ import { SnowSurface } from './snowSurface.js';
 
 const iconKey = ({ x, y, width }) => `${Math.round(x)},${Math.round(y)},${Math.round(width)}`;
 
-// 화면 하단과 아이콘들의 적설을 관리한다.
+// 화면 하단, 아이콘, 다른 창의 적설을 관리한다.
 export class Surfaces {
   constructor(snowfall) {
     this.snowfall = snowfall;
     this.icons = [];
+    this.ledges = [];
+    // 바닥 말고 무언가가 앉을 수 있는 면. 아이콘과 창을 합친 것이다.
+    this.perches = [];
+    this.windowsMovedFor = Infinity;
     this.iconBounds = [];
     this.floor = null;
     // 계절마다 하나씩 있는 잎 더미
@@ -56,6 +61,47 @@ export class Surfaces {
       return surface;
     });
     for (const surface of previous.values()) this.shakeOff(surface, 1);
+    this.perches = [...this.icons, ...this.ledges];
+  }
+
+  // 창을 옮기면 눈도 따라가며 일부가 떨어지고, 닫거나 최소화하면 모두 떨어진다.
+  setWindows(windows) {
+    const previous = new Map(this.ledges.map((ledge) => [ledge.id, ledge]));
+    this.ledges = windows.map((bounds) => {
+      const ledge = previous.get(bounds.id);
+      if (!ledge) return new Ledge(bounds);
+      previous.delete(bounds.id);
+      const distance = ledge.moveTo(bounds);
+      if (distance > 0) this.shed(ledge, Math.min(WINDOW.maxShed, distance * WINDOW.shedPerPixel), WINDOW.maxFlakesPerMove);
+      return ledge;
+    });
+    for (const ledge of previous.values()) {
+      this.shed(ledge, 1, WINDOW.maxFlakesOnClose);
+      ledge.picture?.close();
+    }
+    this.perches = [...this.icons, ...this.ledges];
+    this.windowsMovedFor = 0;
+  }
+
+  // 창 위의 눈을 ratio만큼 덜어 내 눈송이로 떨어뜨린다. 덜어 낸 만큼 바닥에 쌓인다.
+  shed(ledge, ratio, maxFlakes) {
+    const area = ledge.area * ratio;
+    const count = Math.min(maxFlakes, Math.ceil(area / WINDOW.areaPerFlake));
+    for (let index = 0; index < count; index++) {
+      const x = randomBetween(ledge.x, ledge.x + ledge.width);
+      this.snowfall.addLoose(x, ledge.topAt(x) - 1, randomBetween(-25, 25), randomBetween(-20, 30), area / count);
+    }
+    for (let index = 0; index < ledge.heights.length; index++) ledge.heights[index] *= 1 - ratio;
+  }
+
+  // 위에서 내려오며 이번 프레임에 닿은 면을 찾는다. 창과 아이콘 가운데 먼저 닿는 것을 고른다.
+  findPerch(x, fromY, toY) {
+    let found = null;
+    for (const perch of this.perches) {
+      if (!perch.contains(x) || fromY > perch.baseY || toY < perch.baseY) continue;
+      if (!found || perch.baseY < found.baseY) found = perch;
+    }
+    return found;
   }
 
   createIconSurface({ image }) {
@@ -98,11 +144,11 @@ export class Surfaces {
   // 눈송이가 이번 프레임에 표면에 닿았으면 쌓고 true를 반환한다.
   land(flake, previousY, area) {
     if (flake.landsOnIcons) {
-      for (const icon of this.icons) {
+      for (const icon of this.perches) {
         if (!icon.contains(flake.x)) continue;
         const top = icon.topAt(flake.x);
         if (previousY > top || flake.y < top) continue;
-        if (icon.isFullAt(flake.x) && Math.random() < ICON.slideChance) this.slideOff(icon, flake.x);
+        if (this.icons.includes(icon) && icon.isFullAt(flake.x) && Math.random() < ICON.slideChance) this.slideOff(icon, flake.x);
         else icon.deposit(flake.x, area / this.depositScale);
         return true;
       }
@@ -131,7 +177,7 @@ export class Surfaces {
 
   meltIcons(x, y, dt) {
     let melted = 0;
-    for (const icon of this.icons) melted += icon.meltAround(x, y, FIRE.radius, FIRE.iconMeltSpeed, dt);
+    for (const icon of this.perches) melted += icon.meltAround(x, y, FIRE.radius, FIRE.iconMeltSpeed, dt);
     return melted;
   }
 
@@ -141,10 +187,11 @@ export class Surfaces {
     this.disturbedFor += dt;
     this.floor.update(dt);
     this.releasePuffs();
-    for (const icon of this.icons) icon.update(dt);
+    this.windowsMovedFor += dt;
+    for (const icon of this.perches) icon.update(dt);
     if (!snowing) {
       this.floor.melt(SURFACE.meltSpeed * dt * Math.max(1, this.floor.peak / FLOOR.maxHeight));
-      for (const icon of this.icons) icon.melt(SURFACE.meltSpeed * dt);
+      for (const icon of this.perches) icon.melt(SURFACE.meltSpeed * dt);
     }
     // 불이 켜져 있으면 눈을 흩날리는 대신 녹인다.
     if (!settings.fireEnabled && cursor.present && cursor.speed > CURSOR.scatterSpeed) this.scatter(dt, cursor);
@@ -161,7 +208,7 @@ export class Surfaces {
 
   // 커서가 빠르게 스치면 쌓인 눈이 진행 방향으로 흩날린다.
   scatter(dt, cursor) {
-    const surfaces = [this.floor, ...this.icons];
+    const surfaces = [this.floor, ...this.perches];
     for (const surface of surfaces) {
       const { x, y } = cursor;
       if (x < surface.x - 4 || x > surface.x + surface.width + 4 || surface.heightAt(x) < 0.5) continue;
@@ -193,6 +240,7 @@ export class Surfaces {
   }
 
   draw(context) {
+    for (const ledge of this.ledges) this.painter.drawLedge(context, ledge);
     this.painter.drawBank(context, this.floor, isPileActive(this.floor, this.disturbedFor));
     for (const icon of this.icons) {
       const isBuried = this.floor.topAt(icon.x + icon.width / 2) < icon.baseY;
@@ -201,6 +249,6 @@ export class Surfaces {
   }
 
   get isEmpty() {
-    return this.floor.peak < 0.4 && this.icons.every(({ peak }) => peak < 0.4);
+    return this.floor.peak < 0.4 && this.perches.every(({ peak }) => peak < 0.4);
   }
 }

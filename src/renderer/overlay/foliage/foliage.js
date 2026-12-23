@@ -1,4 +1,4 @@
-import { CURSOR, FIRE, FOLIAGE, PILE } from '../config.js';
+import { CURSOR, FIRE, FOLIAGE, PILE, WINDOW } from '../config.js';
 import { clamp, randomBetween } from '../random.js';
 import { createShaded, createSprites, drawPiece } from './foliagePainter.js';
 import { LeafPile } from './leafPile.js';
@@ -152,10 +152,10 @@ export class Foliage {
     piece.y += piece.vy * dt;
   }
 
-  findLanding(piece, previousY, { icons }, scale) {
+  findLanding(piece, previousY, { perches }, scale) {
     if (piece.x < 0 || piece.x > this.width || piece.vy < 0) return null;
     if (piece.landsOnIcons) {
-      for (const icon of icons) {
+      for (const icon of perches) {
         if (!icon.contains(piece.x)) continue;
         const top = icon.topAt(piece.x) - this.liftOn(icon, piece, scale);
         if (previousY <= top && piece.y >= top) return icon;
@@ -195,8 +195,10 @@ export class Foliage {
       const piece = this.resting[index];
       const isBurnt = fire.melts(piece);
       const isBlown = Math.hypot(piece.x - cursor.x, piece.y - cursor.y) < reach;
-      // 앉아 있던 아이콘이 옮겨지면 다시 떨어진다.
-      const isLoose = piece.surface !== this.pile && !surfaces.icons.includes(piece.surface);
+      // 앉아 있던 아이콘이나 창이 없어지거나 빠르게 움직이면 다시 떨어진다.
+      piece.x += piece.surface.frameX;
+      const isLoose = piece.surface !== this.pile
+        && (!surfaces.perches.includes(piece.surface) || Math.abs(piece.surface.frameX) > WINDOW.slipDistance);
       if (!isBurnt && !isBlown && !isLoose) {
         this.settle(piece, dt, surfaces, scale);
         if (this.canJoinPile(piece, surfaces)) this.painter.stamp(this.pile, piece, scale);

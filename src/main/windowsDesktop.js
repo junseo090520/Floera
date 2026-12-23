@@ -2,10 +2,12 @@
 //  - 오버레이를 "바탕화면 바로 위, 일반 창 아래"에 배치
 //  - 특정 지점에 바탕화면이 보이는지 확인
 //  - 바탕화면 아이콘의 위치 읽기 (아이콘을 수정하지 않음)
+//  - 열려 있는 창의 위치 읽기 (제목이나 내용은 읽지 않음)
 const koffi = require('koffi');
 
 const user32 = koffi.load('user32.dll');
 const kernel32 = koffi.load('kernel32.dll');
+const dwmapi = koffi.load('dwmapi.dll');
 
 koffi.struct('POINT', { x: 'int32', y: 'int32' });
 
@@ -22,6 +24,10 @@ const WindowFromPoint = user32.func('intptr_t __stdcall WindowFromPoint(POINT po
 const ClientToScreen = user32.func('int __stdcall ClientToScreen(intptr_t hwnd, _Inout_ POINT *point)');
 const GetWindowThreadProcessId = user32.func('uint32 __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32 *processId)');
 const SendMessageTimeoutW = user32.func('intptr_t __stdcall SendMessageTimeoutW(intptr_t hwnd, uint message, uintptr_t wParam, intptr_t lParam, uint flags, uint timeout, _Out_ uintptr_t *result)');
+const IsIconic = user32.func('int __stdcall IsIconic(intptr_t hwnd)');
+const GetWindowLongW = user32.func('int32 __stdcall GetWindowLongW(intptr_t hwnd, int index)');
+const GetWindowTextLengthW = user32.func('int __stdcall GetWindowTextLengthW(intptr_t hwnd)');
+const DwmGetWindowAttribute = dwmapi.func('int32 __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32 attribute, void *value, uint32 size)');
 const OpenProcess = kernel32.func('intptr_t __stdcall OpenProcess(uint32 access, int inherit, uint32 processId)');
 const CloseHandle = kernel32.func('int __stdcall CloseHandle(intptr_t handle)');
 const VirtualAllocEx = kernel32.func('intptr_t __stdcall VirtualAllocEx(intptr_t process, intptr_t address, uintptr_t size, uint32 type, uint32 protect)');
@@ -29,6 +35,7 @@ const VirtualFreeEx = kernel32.func('int __stdcall VirtualFreeEx(intptr_t proces
 const ReadProcessMemory = kernel32.func('int __stdcall ReadProcessMemory(intptr_t process, intptr_t address, void *buffer, uintptr_t size, void *read)');
 const WriteProcessMemory = kernel32.func('int __stdcall WriteProcessMemory(intptr_t process, intptr_t address, const void *buffer, uintptr_t size, void *written)');
 
+const GW_HWNDNEXT = 2;
 const GW_HWNDPREV = 3;
 const GA_ROOT = 2;
 const HWND_TOP = 0;
@@ -45,6 +52,11 @@ const MEM_COMMIT_RESERVE = 0x3000;
 const MEM_RELEASE = 0x8000;
 const PAGE_READWRITE = 0x04;
 const RECT_SIZE = 16;
+const GWL_EXSTYLE = -20;
+// 클릭이 통과하는 창, 도구 창, 활성화되지 않는 창은 다른 앱의 오버레이나 알림이다.
+const WS_EX_OVERLAY = 0x20 | 0x80 | 0x08000000;
+const DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+const DWMWA_CLOAKED = 14;
 const CLASS_NAME_LENGTH = 64;
 const DESKTOP_ROOT_CLASSES = ['Progman', 'WorkerW'];
 
@@ -54,6 +66,8 @@ function getClassName(hwnd) {
   const length = GetClassNameW(hwnd, classNameBuffer, CLASS_NAME_LENGTH);
   return classNameBuffer.toString('utf16le', 0, length * 2);
 }
+
+const attributeBuffer = Buffer.alloc(RECT_SIZE);
 
 const toHwnd = (browserWindow) => browserWindow.getNativeWindowHandle().readUInt32LE(0);
 
@@ -89,6 +103,27 @@ function placeAboveDesktop(browserWindows) {
 function isDesktopAt(point, overlayHwnds) {
   const root = GetAncestor(WindowFromPoint(point), GA_ROOT);
   return overlayHwnds.includes(root) || DESKTOP_ROOT_CLASSES.includes(getClassName(root));
+}
+
+// 화면에 보이는 일반 창인지 확인한다. 다른 가상 데스크톱의 창이나 잠든 앱은 보이지 않게 가려져(cloaked) 있다.
+function isAppWindow(hwnd) {
+  if (!IsWindowVisible(hwnd) || IsIconic(hwnd) || GetWindowTextLengthW(hwnd) === 0) return false;
+  if (GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_OVERLAY) return false;
+  if (DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, attributeBuffer, 4) !== 0 || attributeBuffer.readInt32LE(0) !== 0) return false;
+  return !DESKTOP_ROOT_CLASSES.includes(getClassName(hwnd));
+}
+
+// 열려 있는 창의 테두리를 물리 픽셀 좌표로 반환한다. 그림자는 포함하지 않는다.
+function readWindows(ignoredHwnds) {
+  const windows = [];
+  for (let hwnd = FindWindowExW(0, 0, null, null); hwnd; hwnd = GetWindow(hwnd, GW_HWNDNEXT)) {
+    if (ignoredHwnds.includes(hwnd) || !isAppWindow(hwnd)) continue;
+    if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, attributeBuffer, RECT_SIZE) !== 0) continue;
+    const x = attributeBuffer.readInt32LE(0);
+    const y = attributeBuffer.readInt32LE(4);
+    windows.push({ id: hwnd, x, y, width: attributeBuffer.readInt32LE(8) - x, height: attributeBuffer.readInt32LE(12) - y });
+  }
+  return windows;
 }
 
 // 마우스 왼쪽 버튼이 눌려 있는지만 확인한다.
@@ -156,4 +191,4 @@ function readIcons() {
   return icons;
 }
 
-module.exports = { toHwnd, placeAboveDesktop, isDesktopAt, isDesktopFocused, isMouseDown, readIcons };
+module.exports = { toHwnd, placeAboveDesktop, isDesktopAt, isDesktopFocused, isMouseDown, readIcons, readWindows };
