@@ -447,6 +447,11 @@ export const TRUCK = {
   acceleration: 150,
   braking: 130,
   crawlSpeed: 6,
+  // 뒤쪽에 남은 것을 가지러 차를 돌리는 시간과, 한 번 왔을 때 돌릴 수 있는 횟수
+  turnSeconds: 0.9,
+  maxTurns: 6,
+  // 돌리는 동안 옆에서 보이는 차의 가장 좁은 폭 (비율)
+  minTurnWidth: 0.14,
   stopTolerance: 1.5,
   suspension: 7,
   // 멈췄을 때 투입구와 자루 가운데 사이의 거리

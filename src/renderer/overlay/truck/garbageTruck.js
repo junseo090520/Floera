@@ -58,13 +58,14 @@ export class GarbageTruck {
     const x = direction > 0 ? -TRUCK.length : this.width + TRUCK.length;
     this.waited = 0;
     this.trip = {
-      x, direction, speed: TRUCK.maxSpeed, time: 0, wheelAngle: 0, press: 0, stopX: null, isStopped: false, needsPress: false, loading: [], ...this.restingPose(x, direction),
+      x, direction, speed: TRUCK.maxSpeed, time: 0, wheelAngle: 0, press: 0, turn: null, turns: 0, stopX: null, isStopped: false, needsPress: false, loading: [], ...this.restingPose(x, direction),
     };
   }
 
   work(trip, dt) {
     trip.time += dt;
-    if (trip.isStopped) this.collect(trip, dt);
+    if (trip.turn !== null) this.turnAround(trip, dt);
+    else if (trip.isStopped) this.collect(trip, dt);
     else this.drive(trip, dt);
     const pose = this.restingPose(trip.x, trip.direction);
     const follow = 1 - Math.exp(-TRUCK.suspension * dt);
@@ -104,6 +105,11 @@ export class GarbageTruck {
   drive(trip, dt) {
     // 가는 동안 자루가 치워졌으면 멈출 자리를 다시 정한다.
     if (trip.stopX === null || !this.hasWorkAt(trip.stopX, trip.direction)) trip.stopX = this.planStop(trip);
+    // 앞에는 없고 지나온 쪽에 남아 있으면 멈춰서 차를 돌린다.
+    if (trip.stopX === null && trip.turns < TRUCK.maxTurns && this.cargo.listReady().length > 0) {
+      this.brakeToTurn(trip, dt);
+      return;
+    }
     const distance = trip.stopX === null ? Infinity : Math.max(0, (trip.stopX - trip.x) * trip.direction);
     if (distance <= TRUCK.stopTolerance) {
       trip.speed = 0;
@@ -117,13 +123,34 @@ export class GarbageTruck {
       });
       return;
     }
-    // 멈출 자리에 가까워질수록 부드럽게 속도를 줄인다.
+    this.advance(trip, distance, dt);
+  }
+
+  // 멈출 자리에 가까워질수록 부드럽게 속도를 줄인다.
+  advance(trip, distance, dt) {
     const limit = Math.min(TRUCK.maxSpeed, Math.sqrt(2 * TRUCK.braking * distance) + TRUCK.crawlSpeed);
     trip.speed = Math.min(limit, trip.speed + TRUCK.acceleration * dt);
     const moved = Math.min(trip.speed * dt, distance);
     trip.x += moved * trip.direction;
     trip.wheelAngle += moved / TRUCK.wheelRadius;
     this.kickLeaves(trip, dt);
+  }
+
+  brakeToTurn(trip, dt) {
+    trip.speed = Math.max(0, trip.speed - TRUCK.braking * 2 * dt);
+    trip.x += trip.speed * dt * trip.direction;
+    trip.wheelAngle += (trip.speed * dt) / TRUCK.wheelRadius;
+    if (trip.speed > 0) return;
+    trip.turn = 0;
+    trip.turns += 1;
+  }
+
+  // 제자리에서 돌아 반대쪽을 본다. 폭이 가장 좁아지는 가운데에서 방향이 바뀐다.
+  turnAround(trip, dt) {
+    const previous = trip.turn;
+    trip.turn += dt / TRUCK.turnSeconds;
+    if (previous < 0.5 && trip.turn >= 0.5) trip.direction = -trip.direction;
+    if (trip.turn >= 1) trip.turn = null;
   }
 
   // 사람이 모두 돌아와 타고, 덮개가 자루를 눌러 담은 뒤에 출발한다.
@@ -188,10 +215,11 @@ export class GarbageTruck {
     this.crew.draw(context);
   }
 
-  place(context, { x, y, tilt, direction }) {
+  place(context, { x, y, tilt, direction, turn }) {
+    const width = turn === null ? 1 : Math.max(TRUCK.minTurnWidth, Math.abs(Math.cos(smooth(Math.min(1, turn)) * Math.PI)));
     context.translate(x, y);
     context.rotate(tilt);
-    context.scale(direction, 1);
+    context.scale(direction * width, 1);
   }
 
   // 던진 짐이 투입구 위로 날아가, 옆판 뒤로 떨어져 들어간다.
