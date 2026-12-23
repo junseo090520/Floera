@@ -10,7 +10,7 @@ export class FrameLoop {
     this.request = 0;
     this.timer = 0;
     this.lastFrame = 0;
-    this.refreshPeriod = 1000 / FRAME.interactiveFps;
+    this.refreshPeriod = 1000 / FRAME.smoothFps;
     this.samples = [];
     this.tick = this.tick.bind(this);
     this.wake = () => { this.request = requestAnimationFrame(this.tick); };
@@ -54,7 +54,7 @@ export class FrameLoop {
     if (this.isMeasuring) this.sampleRefresh(now);
     // 간격이 들쭉날쭉하면 끊겨 보이므로 주사율의 정수배로 맞춘다.
     const period = this.refreshPeriod;
-    const interval = Math.max(1, Math.ceil(1000 / this.getFps() / period - FRAME.rateTolerance)) * period;
+    const interval = Math.max(1, Math.round(1000 / this.getFps() / period)) * period;
     const elapsed = now - this.lastFrame;
     if (elapsed >= interval - period / 2) {
       this.lastFrame = now;

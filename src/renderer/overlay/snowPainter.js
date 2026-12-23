@@ -87,13 +87,16 @@ export class SnowPainter {
     }));
   }
 
-  // 화면 크기의 캔버스는 메모리를 많이 쓰므로 눈이 쌓여 있는 동안에만 가진다.
-  allocate() {
-    if (this.isAllocated) return;
+  // 큰 캔버스는 다시 그릴 때마다 화면이 끊기므로 눈이 쌓인 높이만큼만 가진다.
+  allocate(bank) {
+    const needed = Math.max(0, bank.baseY - bank.peak - EDGE_MARGIN);
+    if (this.isAllocated && needed >= this.top) return;
     this.isAllocated = true;
+    this.top = Math.floor(Math.max(0, needed - PAINT.canvasHeadroom));
     this.canvas.width = Math.round(this.width * this.ratio);
-    this.canvas.height = Math.round(this.height * this.ratio);
-    this.context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+    this.canvas.height = Math.round((this.height - this.top) * this.ratio);
+    this.context.setTransform(this.ratio, 0, 0, this.ratio, 0, -this.top * this.ratio);
+    this.paintedTop = this.top;
   }
 
   release() {
@@ -119,14 +122,15 @@ export class SnowPainter {
     }
     const now = performance.now();
     if (isActive || now - this.lastPaint >= PAINT.idleRepaintSeconds * 1000) {
-      this.allocate();
+      this.allocate(bank);
       this.paintBank(bank);
       this.lastPaint = now;
     }
     const { ratio, width, height } = this;
-    const top = Math.floor(this.paintedTop * ratio);
-    const rows = this.canvas.height - top;
-    if (rows > 0) target.drawImage(this.canvas, 0, top, this.canvas.width, rows, 0, top / ratio, width, height - top / ratio);
+    const skipped = Math.max(0, Math.floor((this.paintedTop - this.top) * ratio));
+    const top = this.top + skipped / ratio;
+    const rows = this.canvas.height - skipped;
+    if (rows > 0) target.drawImage(this.canvas, 0, skipped, this.canvas.width, rows, 0, top, width, height - top);
     this.drawDebris(target, bank);
   }
 

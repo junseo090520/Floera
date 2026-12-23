@@ -1,21 +1,14 @@
 // 렌더링과 물리의 조정값. 길이는 CSS 픽셀, 시간은 초 단위이다.
 
 export const FRAME = {
-  // 마우스로 만지는 동안에는 부드럽게, 구경만 할 때는 적게 그린다.
-  interactiveFps: 60,
-  ambientFps: 40,
-  // 다른 창을 쓰고 있어 바탕화면이 일부만 보일 때
-  backgroundFps: 24,
-  batteryAmbientFps: 30,
-  batteryBackgroundFps: 20,
+  // 자주 바뀌면 그때마다 끊겨 보이므로 두 가지만 쓴다. 실제 횟수는 화면 주사율의 약수에 맞춰진다.
+  smoothFps: 50,
+  // 배터리를 쓰거나, 다른 창을 쓰고 있어 바탕화면이 일부만 보일 때
+  savingFps: 36,
   // 배터리를 쓸 때 화면 배율에서 줄이는 비율. 배율 1보다 낮추지는 않는다.
   batteryResolution: 0.75,
-  // 만진 뒤 이 시간 동안은 부드러움을 유지한다.
-  interactiveSeconds: 1.2,
   refreshSamples: 30,
   refreshQuantile: 0.15,
-  // 정한 횟수를 이 비율(화면 주기 기준)까지는 넘어도 된다.
-  rateTolerance: 0.25,
   // 그릴 때보다 화면 주기의 이 비율만큼 먼저 깨어난다.
   wakeMargin: 0.35,
   minSleepMs: 4,
@@ -226,7 +219,9 @@ export const PAINT = {
   maxFluff: 9,
   capFluffStep: 3,
   // 변화가 적을 때 다시 그리는 간격
-  idleRepaintSeconds: 0.35,
+  idleRepaintSeconds: 0.8,
+  // 높이가 이만큼 여유 있게 캔버스를 잡는다.
+  canvasHeadroom: 80,
 };
 
 export const SNOWMAN_LOOK = {
@@ -336,7 +331,11 @@ export const PILE = {
   minLeavesPerSlot: 2,
   fillerSeconds: 0.7,
   // 자리 잡은 잎을 모아서 한꺼번에 더미에 합치는 간격
-  refreshSeconds: 0.7,
+  refreshSeconds: 1.2,
+  // 더미를 나누는 조각의 폭(화면의 실제 픽셀)
+  stripPixels: 480,
+  // 잎이 줄기까지 닿는 범위. 반지름에 대한 비율이다.
+  paintReach: 1.3,
   // 표면 위로 솟은 잎까지 화면에 옮기기 위한 여유
   overhang: 5,
 };

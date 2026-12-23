@@ -234,7 +234,7 @@ export class Foliage {
   // 자리를 잡은 잎은 더미의 일부가 된다. 쌓이지 않는 곳에 놓인 잎은 잠시 뒤 옅어지며 사라진다.
   canJoinPile(piece, { floor }) {
     return piece.surface === this.pile && this.isActive && this.pile.maxHeight > 0
-      && this.painter.isRefreshing && piece.restTime >= FOLIAGE.settleSeconds && floor.heightAt(piece.x) <= this.pile.heightAt(piece.x) + 1;
+      && this.painter.isRefreshingAt(piece.x) && piece.restTime >= FOLIAGE.settleSeconds && floor.heightAt(piece.x) <= this.pile.heightAt(piece.x) + 1;
   }
 
   takeOff(piece, cursor) {

@@ -36,7 +36,6 @@ let settings = null;
 let renderMode = 'paused';
 let onBattery = false;
 let interactive = false;
-let lastInteraction = -Infinity;
 
 // 장면을 그리는 해상도만 바꾼다. 쌓인 눈이나 눈사람은 그대로 남는다.
 function resizeCanvas() {
@@ -99,14 +98,13 @@ function renderFrame(now, dt) {
   if (dt > 0) update(dt, now);
   draw();
   updateInteractive();
-  const isTouching = gifts.held || sacks.held || snowballs.held || fire.active || (cursor.present && cursor.speed > 0);
-  if (isTouching) lastInteraction = now;
 }
 
+// 무언가를 끌고 있을 때는 손을 바로 따라오도록 항상 부드럽게 그린다.
 function getFps() {
-  if (renderMode === 'background') return onBattery ? FRAME.batteryBackgroundFps : FRAME.backgroundFps;
-  if (performance.now() - lastInteraction < FRAME.interactiveSeconds * 1000) return FRAME.interactiveFps;
-  return onBattery ? FRAME.batteryAmbientFps : FRAME.ambientFps;
+  const isHolding = gifts.held || sacks.held || snowballs.held;
+  const isSaving = onBattery || renderMode === 'background';
+  return isSaving && !isHolding ? FRAME.savingFps : FRAME.smoothFps;
 }
 
 const loop = new FrameLoop(renderFrame, getFps);
