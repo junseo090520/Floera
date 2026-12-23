@@ -2,6 +2,7 @@ import { CAVITY } from './config.js';
 import { randomBetween } from './random.js';
 import { SnowSurface } from './snowSurface.js';
 
+const smooth = (value) => value * value * (3 - 2 * value);
 const overlaps = (a, b) => a.low < b.high && b.low < a.high;
 
 // 화면 하단의 눈더미. 높이맵에 더해 열마다 눈 속의 빈 공간(cavity)을 가진다.
@@ -19,6 +20,22 @@ export class SnowBank extends SnowSurface {
     this.hasCavities = false;
     this.debris = [];
     this.puffs = [];
+    this.pours = [];
+  }
+
+  // 한꺼번에 쏟아진 눈을 seconds 동안 나눠, 천천히 시작해 천천히 멈추게 쌓는다.
+  pour(x, area, radius, seconds) {
+    this.pours.push({ x, area, radius, seconds, time: 0, poured: 0 });
+  }
+
+  updatePours(dt) {
+    for (const pour of this.pours) {
+      pour.time += dt;
+      const poured = smooth(Math.min(1, pour.time / pour.seconds));
+      this.deposit(pour.x, pour.area * (poured - pour.poured), pour.radius);
+      pour.poured = poured;
+    }
+    this.pours = this.pours.filter(({ poured }) => poured < 1);
   }
 
   // 불 주변을 원 모양으로 파낸다. 표면에 닿으면 움푹 파이고, 눈 속에서는 둥근 빈 공간이 된다.
@@ -67,6 +84,7 @@ export class SnowBank extends SnowSurface {
   }
 
   update(dt) {
+    this.updatePours(dt);
     super.update(dt);
     if (this.hasCavities) {
       this.measureSpans();

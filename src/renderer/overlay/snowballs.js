@@ -206,7 +206,7 @@ export class Snowballs {
       this.snowfall.burst(ball.x + Math.cos(angle) * distance, ball.y + Math.sin(angle) * distance, 1, 110, scattered);
     }
     const { floor } = this.surfaces;
-    if (ball.y + ball.radius * 2 > floor.topAt(ball.x)) floor.deposit(ball.x, massOf(ball) * 0.6, ball.radius * 1.6);
+    if (ball.y + ball.radius * 2 > floor.topAt(ball.x)) floor.pour(ball.x, massOf(ball) * 0.6, ball.radius * BALL.pourSpread, BALL.pourSeconds);
   }
 
   update(dt, { settings, cursor, snowing }) {

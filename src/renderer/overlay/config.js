@@ -123,6 +123,10 @@ export const BALL = {
   maxThrowSpeed: 1800,
   breakSpeed: 950,
   slopeForce: 420,
+  // 부서진 눈이 바닥에 스르르 쌓이는 시간
+  pourSeconds: 0.9,
+  // 퍼지는 폭. 눈덩이 반지름에 대한 비율이다.
+  pourSpread: 2,
   cursorPush: 0.5,
   meltPerSecond: 0.6,
   sinkRatio: 0.18,
@@ -218,8 +222,8 @@ export const PAINT = {
   minFluff: 5,
   maxFluff: 9,
   capFluffStep: 3,
-  // 변화가 적을 때 다시 그리는 간격
-  idleRepaintSeconds: 0.8,
+  // 그려 둔 눈과 실제 높이가 이만큼 달라지면 다시 그린다.
+  repaintStep: 0.4,
   // 높이가 이만큼 여유 있게 캔버스를 잡는다.
   canvasHeadroom: 80,
 };

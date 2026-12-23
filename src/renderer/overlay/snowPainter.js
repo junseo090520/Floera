@@ -70,7 +70,8 @@ export class SnowPainter {
     this.canvas = new OffscreenCanvas(1, 1);
     this.context = this.canvas.getContext('2d');
     this.pattern = this.context.createPattern(this.texture, 'repeat');
-    this.lastPaint = -Infinity;
+    // 마지막으로 그렸을 때의 높이
+    this.painted = null;
     this.paintedTop = 0;
   }
 
@@ -103,7 +104,7 @@ export class SnowPainter {
     this.isAllocated = false;
     this.canvas.width = 1;
     this.canvas.height = 1;
-    this.lastPaint = -Infinity;
+    this.painted = null;
   }
 
   fillBelow(context, bank, depth, waviness) {
@@ -115,16 +116,21 @@ export class SnowPainter {
     context.fill();
   }
 
+  // 천천히 내려 쌓이는 동안에는 드물게, 무너지거나 녹을 때는 바로바로 다시 그리게 된다.
+  hasChanged({ heights }) {
+    if (!this.painted) return true;
+    return heights.some((height, index) => Math.abs(height - this.painted[index]) >= PAINT.repaintStep);
+  }
+
   drawBank(target, bank, isActive) {
     if (bank.peak < PAINT.minVisiblePeak) {
       if (this.isAllocated) this.release();
       return;
     }
-    const now = performance.now();
-    if (isActive || now - this.lastPaint >= PAINT.idleRepaintSeconds * 1000) {
+    if (isActive || this.hasChanged(bank)) {
       this.allocate(bank);
       this.paintBank(bank);
-      this.lastPaint = now;
+      this.painted = bank.heights.slice();
     }
     const { ratio, width, height } = this;
     const skipped = Math.max(0, Math.floor((this.paintedTop - this.top) * ratio));
