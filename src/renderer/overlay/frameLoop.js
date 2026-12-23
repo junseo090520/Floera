@@ -10,7 +10,7 @@ export class FrameLoop {
     this.request = 0;
     this.timer = 0;
     this.lastFrame = 0;
-    this.refreshPeriod = 1000 / FRAME.smoothFps;
+    this.refreshPeriod = 1000 / FRAME.holdingFps;
     this.samples = [];
     this.tick = this.tick.bind(this);
     this.wake = () => { this.request = requestAnimationFrame(this.tick); };

@@ -16,7 +16,7 @@
     </label>
 
     <fieldset id="options">
-      <div class="weather" role="radiogroup" aria-label="날씨">
+      <div class="segmented" role="radiogroup" aria-label="날씨">
         <label><input type="radio" name="weather" value="snow"><span>눈</span></label>
         <label><input type="radio" name="weather" value="rain"><span>비</span></label>
         <label><input type="radio" name="weather" value="petals"><span>벚꽃</span></label>
@@ -73,6 +73,16 @@
           <span class="text">마우스 불<small data-weather="snow rain">쌓인 눈을 녹입니다. 켜면 눈을 잡을 수 없습니다.</small><small data-weather="petals leaves">쌓인 잎을 태웁니다. 켜면 잎을 담을 수 없습니다.</small></span>
           <input type="checkbox" role="switch" name="fireEnabled">
         </label>
+      </section>
+
+      <section aria-labelledby="frame-title">
+        <h2 id="frame-title">움직임</h2>
+        <div class="segmented" role="radiogroup" aria-labelledby="frame-title" aria-describedby="frame-hint">
+          <label><input type="radio" name="frameMode" value="saving"><span>절약</span></label>
+          <label><input type="radio" name="frameMode" value="balanced"><span>균형</span></label>
+          <label><input type="radio" name="frameMode" value="smooth"><span>부드럽게</span></label>
+        </div>
+        <small id="frame-hint" class="segmented-hint"></small>
       </section>
     </fieldset>
 

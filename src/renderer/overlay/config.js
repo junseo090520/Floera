@@ -1,12 +1,17 @@
 // 렌더링과 물리의 조정값. 길이는 CSS 픽셀, 시간은 초 단위이다.
 
 export const FRAME = {
-  // 자주 바뀌면 그때마다 끊겨 보이므로 두 가지만 쓴다. 실제 횟수는 화면 주사율의 약수에 맞춰진다.
-  smoothFps: 50,
-  // 배터리를 쓰거나, 다른 창을 쓰고 있어 바탕화면이 일부만 보일 때
-  savingFps: 36,
-  // 배터리를 쓸 때 화면 배율에서 줄이는 비율. 배율 1보다 낮추지는 않는다.
-  batteryResolution: 0.75,
+  // 자주 바뀌면 그때마다 끊겨 보이므로 단계마다 두 가지까지만 쓴다. 실제 횟수는 화면 주사율의 약수에 맞춰진다.
+  // 설정에서 고르는 단계. restFps와 restResolution은 배터리를 쓸 때의 값이고,
+  // restFps는 다른 창을 쓰고 있어 바탕화면이 일부만 보일 때도 쓴다.
+  // 해상도는 화면 배율에 곱하며, 배율이 1보다 낮아지지는 않는다.
+  modes: {
+    saving: { fps: 30, restFps: 30, resolution: 0.75, restResolution: 0.75 },
+    balanced: { fps: 50, restFps: 36, resolution: 1, restResolution: 0.75 },
+    smooth: { fps: 75, restFps: 75, resolution: 1, restResolution: 1 },
+  },
+  // 무언가를 끌고 있을 때는 어느 단계든 이만큼은 그린다.
+  holdingFps: 50,
   refreshSamples: 30,
   refreshQuantile: 0.15,
   // 그릴 때보다 화면 주기의 이 비율만큼 먼저 깨어난다.

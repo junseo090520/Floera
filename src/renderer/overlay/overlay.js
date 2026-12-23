@@ -37,10 +37,15 @@ let renderMode = 'paused';
 let onBattery = false;
 let interactive = false;
 
+const getMode = () => FRAME.modes[settings?.frameMode ?? 'balanced'];
+
 // 장면을 그리는 해상도만 바꾼다. 쌓인 눈이나 눈사람은 그대로 남는다.
 function resizeCanvas() {
   const { innerWidth, innerHeight, devicePixelRatio } = window;
-  const ratio = onBattery ? Math.min(devicePixelRatio, Math.max(1, devicePixelRatio * FRAME.batteryResolution)) : devicePixelRatio;
+  const { resolution, restResolution } = getMode();
+  const scale = onBattery ? restResolution : resolution;
+  const ratio = Math.min(devicePixelRatio, Math.max(1, devicePixelRatio * scale));
+  if (canvas.width === Math.round(innerWidth * ratio) && canvas.height === Math.round(innerHeight * ratio)) return;
   canvas.width = Math.round(innerWidth * ratio);
   canvas.height = Math.round(innerHeight * ratio);
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -100,11 +105,12 @@ function renderFrame(now, dt) {
   updateInteractive();
 }
 
-// 무언가를 끌고 있을 때는 손을 바로 따라오도록 항상 부드럽게 그린다.
+// 무언가를 끌고 있을 때는 손을 바로 따라오도록 더 자주 그린다.
 function getFps() {
+  const { fps, restFps } = getMode();
+  const wanted = onBattery || renderMode === 'background' ? restFps : fps;
   const isHolding = gifts.held || sacks.held || snowballs.held;
-  const isSaving = onBattery || renderMode === 'background';
-  return isSaving && !isHolding ? FRAME.savingFps : FRAME.smoothFps;
+  return isHolding ? Math.max(wanted, FRAME.holdingFps) : wanted;
 }
 
 const loop = new FrameLoop(renderFrame, getFps);
@@ -152,6 +158,7 @@ window.addEventListener('resize', resize);
 
 window.floera.onSettings((newSettings) => {
   settings = newSettings;
+  resizeCanvas();
   updateLoop();
 });
 window.floera.onRenderMode((mode) => {

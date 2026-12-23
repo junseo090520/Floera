@@ -3,7 +3,10 @@ const { app } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const WEATHER_TYPES = ['snow', 'rain', 'petals', 'leaves'];
+const CHOICES = {
+  weather: ['snow', 'rain', 'petals', 'leaves'],
+  frameMode: ['saving', 'balanced', 'smooth'],
+};
 const SWITCHES = ['enabled', 'fireEnabled'];
 
 // 단위: 눈사람은 단, 산타와 쓰레기차는 분, 나머지는 모두 퍼센트(%)
@@ -26,6 +29,7 @@ const RANGES = {
 const DEFAULTS = {
   enabled: true,
   weather: 'snow',
+  frameMode: 'balanced',
   snowIntensity: 50,
   rainIntensity: 50,
   petalIntensity: 50,
@@ -51,7 +55,7 @@ function sanitize(input) {
   const result = {};
   if (input === null || typeof input !== 'object') return result;
   for (const key of SWITCHES) if (typeof input[key] === 'boolean') result[key] = input[key];
-  if (WEATHER_TYPES.includes(input.weather)) result.weather = input.weather;
+  for (const [key, options] of Object.entries(CHOICES)) if (options.includes(input[key])) result[key] = input[key];
   for (const [key, { min, max }] of Object.entries(RANGES)) {
     if (Number.isFinite(input[key])) result[key] = Math.round(Math.min(max, Math.max(min, input[key])));
   }

@@ -8,6 +8,12 @@ const launchAtLogin = document.getElementById('launch-at-login');
 const switches = [...form.querySelectorAll('[role="switch"][name]')];
 const sliders = [...form.querySelectorAll('.slider')];
 const steppers = [...form.querySelectorAll('.stepper')];
+const frameHint = document.getElementById('frame-hint');
+const FRAME_HINTS = {
+  saving: '초당 약 30번 그립니다. 배터리를 가장 적게 씁니다.',
+  balanced: '초당 약 50번 그리고, 배터리로 쓸 때는 줄입니다.',
+  smooth: '초당 60번 이상 그립니다. 배터리를 가장 많이 씁니다.',
+};
 const weatherParts = [...form.querySelectorAll('[data-weather]')];
 
 const { settings: loaded, defaults, ranges, launchAtLogin: isLaunchedAtLogin } = await window.floera.load();
@@ -21,6 +27,8 @@ let beforeReset = null;
 function render() {
   for (const input of switches) input.checked = settings[input.name];
   form.elements.weather.value = settings.weather;
+  form.elements.frameMode.value = settings.frameMode;
+  frameHint.textContent = FRAME_HINTS[settings.frameMode];
   for (const slider of sliders) {
     const input = slider.querySelector('input');
     input.value = settings[input.name];
