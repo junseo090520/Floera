@@ -1,6 +1,6 @@
 {
   "name": "floera",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "바탕화면에 눈, 비, 벚꽃, 단풍이 내리는 Windows 앱",
   "main": "src/main/main.js",
   "scripts": {
