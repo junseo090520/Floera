@@ -25,30 +25,30 @@
     </fieldset>
 
     <div class="tabs" role="tablist" aria-label="설정 종류">
-      <button type="button" role="tab" id="tab-look" aria-controls="panel-look">모습</button>
-      <button type="button" role="tab" id="tab-play" aria-controls="panel-play">놀이</button>
-      <button type="button" role="tab" id="tab-app" aria-controls="panel-app">앱</button>
+      <button type="button" role="tab" id="tab-look" aria-controls="panel-look">화면</button>
+      <button type="button" role="tab" id="tab-play" aria-controls="panel-play">동작</button>
+      <button type="button" role="tab" id="tab-app" aria-controls="panel-app">일반</button>
     </div>
 
     <fieldset id="panel-look" role="tabpanel" aria-labelledby="tab-look" data-needs-effect>
-      <label class="slider" data-weather="snow"><span>강도</span><input type="range" name="snowIntensity"><output></output></label>
-      <label class="slider" data-weather="rain"><span>강도</span><input type="range" name="rainIntensity"><output></output></label>
-      <label class="slider" data-weather="petals"><span>강도</span><input type="range" name="petalIntensity"><output></output></label>
-      <label class="slider" data-weather="leaves"><span>강도</span><input type="range" name="leafIntensity"><output></output></label>
+      <label class="slider" data-weather="snow"><span>양</span><input type="range" name="snowIntensity"><output></output></label>
+      <label class="slider" data-weather="rain"><span>양</span><input type="range" name="rainIntensity"><output></output></label>
+      <label class="slider" data-weather="petals"><span>양</span><input type="range" name="petalIntensity"><output></output></label>
+      <label class="slider" data-weather="leaves"><span>양</span><input type="range" name="leafIntensity"><output></output></label>
       <label class="slider"><span>크기</span><input type="range" name="particleSize"><output></output></label>
       <label class="slider"><span>속도</span><input type="range" name="fallSpeed"><output></output></label>
       <label class="slider"><span>바람</span><input type="range" name="windStrength"><output></output></label>
-      <label class="slider" data-weather="snow"><span>쌓임</span><input type="range" name="snowDepth" aria-describedby="depth-hint"><output></output></label>
-      <label class="slider" data-weather="petals"><span>쌓임</span><input type="range" name="petalDepth" aria-describedby="depth-hint"><output></output></label>
-      <label class="slider" data-weather="leaves"><span>쌓임</span><input type="range" name="leafDepth" aria-describedby="depth-hint"><output></output></label>
-      <small id="depth-hint" class="slider-hint" data-weather="snow petals leaves">덮인 아이콘은 클릭되지 않습니다.</small>
+      <label class="slider" data-weather="snow"><span>쌓이는 높이</span><input type="range" name="snowDepth" aria-describedby="depth-hint"><output></output></label>
+      <label class="slider" data-weather="petals"><span>쌓이는 높이</span><input type="range" name="petalDepth" aria-describedby="depth-hint"><output></output></label>
+      <label class="slider" data-weather="leaves"><span>쌓이는 높이</span><input type="range" name="leafDepth" aria-describedby="depth-hint"><output></output></label>
+      <small id="depth-hint" class="slider-hint" data-weather="snow petals leaves">덮인 아이콘은 클릭할 수 없습니다.</small>
     </fieldset>
 
     <fieldset id="panel-play" role="tabpanel" aria-labelledby="tab-play" data-needs-effect>
       <small class="tip" data-weather="snow">쌓인 눈을 끌어 눈덩이를 만들고 쌓아 보세요.</small>
       <small class="tip" data-weather="petals leaves">쌓인 잎을 더블클릭하면 자루에 담깁니다.</small>
       <div class="row" data-weather="snow">
-        <span class="text" id="tiers-label">눈사람 최대 단수</span>
+        <span class="text" id="tiers-label">눈사람 최대 높이</span>
         <div class="stepper" role="group" aria-labelledby="tiers-label" data-name="maxSnowmanTiers" data-unit="단">
           <button type="button" data-step="-1" aria-label="한 단 줄이기">−</button>
           <output aria-live="polite"></output>
@@ -56,7 +56,7 @@
         </div>
       </div>
       <div class="row" data-weather="snow">
-        <span class="text" id="santa-label">산타가 오는 간격</span>
+        <span class="text" id="santa-label">산타 등장 간격</span>
         <div class="stepper" role="group" aria-labelledby="santa-label" data-name="santaInterval" data-unit="분">
           <button type="button" data-step="-1" aria-label="1분 줄이기">−</button>
           <output aria-live="polite"></output>
@@ -64,7 +64,7 @@
         </div>
       </div>
       <div class="row" data-weather="rain petals leaves">
-        <span class="text" id="truck-label">쓰레기차가 오는 간격</span>
+        <span class="text" id="truck-label">쓰레기차 등장 간격</span>
         <div class="stepper" role="group" aria-labelledby="truck-label" data-name="truckInterval" data-unit="분">
           <button type="button" data-step="-1" aria-label="1분 줄이기">−</button>
           <output aria-live="polite"></output>
@@ -72,17 +72,17 @@
         </div>
       </div>
       <label class="row">
-        <span class="text">마우스 불<small>쌓인 것을 녹입니다. 켜면 잡을 수 없습니다.</small></span>
+        <span class="text">마우스로 녹이기<small>켜 두면 눈과 잎을 잡을 수 없습니다.</small></span>
         <input type="checkbox" role="switch" name="fireEnabled">
       </label>
     </fieldset>
 
     <div id="panel-app" role="tabpanel" aria-labelledby="tab-app">
       <fieldset data-needs-effect>
-        <span class="label" id="frame-title">움직임</span>
+        <span class="label" id="frame-title">화면 부드러움</span>
         <div class="segmented" role="radiogroup" aria-labelledby="frame-title" aria-describedby="frame-hint">
-          <label><input type="radio" name="frameMode" value="saving"><span>절약</span></label>
-          <label><input type="radio" name="frameMode" value="balanced"><span>균형</span></label>
+          <label><input type="radio" name="frameMode" value="saving"><span>배터리 절약</span></label>
+          <label><input type="radio" name="frameMode" value="balanced"><span>보통</span></label>
           <label><input type="radio" name="frameMode" value="smooth"><span>부드럽게</span></label>
         </div>
         <small id="frame-hint" class="segmented-hint"></small>
