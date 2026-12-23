@@ -2,8 +2,10 @@ import { FRAME } from './config.js';
 
 // 화면 주사율에 맞춰 필요한 만큼만 그리게 한다. 그리지 않는 동안에는 깨어나지 않아 전력을 아낀다.
 export class FrameLoop {
-  // render(now, dt)는 한 장면을 그리는 함수, getFps()는 지금 필요한 초당 횟수를 알려 주는 함수이다.
-  constructor(render, getFps) {
+  // render(now, dt)는 한 장면을 그리는 함수, getFps()는 지금 필요한 초당 횟수를 알려 주는 함수,
+  // guard는 장면이 제때 그려지는지 지켜보는 객체이다.
+  constructor(render, getFps, guard) {
+    this.guard = guard;
     this.render = render;
     this.getFps = getFps;
     this.isRunning = false;
@@ -21,6 +23,7 @@ export class FrameLoop {
     this.isRunning = true;
     this.lastFrame = performance.now();
     this.measureRefresh();
+    this.guard.restart();
     this.request = requestAnimationFrame(this.tick);
   }
 
@@ -58,6 +61,8 @@ export class FrameLoop {
     const elapsed = now - this.lastFrame;
     if (elapsed >= interval - period / 2) {
       this.lastFrame = now;
+      // 해상도가 바뀌면 그림이 지워지므로 그리기 전에 판단한다.
+      if (!this.isMeasuring) this.guard.record(elapsed, interval);
       this.render(now, Math.min(Math.max(0, elapsed) / 1000, FRAME.maxStep));
     }
     const wait = this.isMeasuring ? 0 : this.lastFrame + interval - period * FRAME.wakeMargin - performance.now();

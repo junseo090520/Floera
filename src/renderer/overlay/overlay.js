@@ -1,10 +1,11 @@
 // 오버레이의 시작점: 메인 프로세스의 상태를 받아 장면을 갱신하고 그린다.
-import { FRAME, LEAF, PETAL, WINDOW } from './config.js';
+import { FRAME, GUARD, LEAF, PETAL, WINDOW } from './config.js';
 import { Cursor } from './cursor.js';
 import { Fire } from './fire.js';
 import { Foliage } from './foliage/foliage.js';
 import { Sacks } from './foliage/sacks.js';
 import { FrameLoop } from './frameLoop.js';
+import { PerformanceGuard } from './performanceGuard.js';
 import { Rain } from './rain.js';
 import { Gifts } from './santa/gifts.js';
 import { Santa } from './santa/santa.js';
@@ -32,10 +33,23 @@ const truck = new GarbageTruck(surfaces, [petals, leaves], sacks, gifts);
 const santa = new Santa(gifts);
 snowballs.onUndress = (accessory, x, y) => gifts.addItem(accessory, x, y);
 
+// 사용자가 고른 설정과, 느린 PC에 맞춰 양을 줄인 실제 설정
+let chosen = null;
 let settings = null;
 let renderMode = 'paused';
 let onBattery = false;
 let interactive = false;
+
+const guard = new PerformanceGuard(() => {
+  applyLimits();
+  resizeCanvas();
+});
+
+function applyLimits() {
+  const { amount } = guard.limits;
+  settings = { ...chosen };
+  for (const key of ['snowIntensity', 'rainIntensity', 'petalIntensity', 'leafIntensity']) settings[key] *= amount;
+}
 
 const getMode = () => FRAME.modes[settings?.frameMode ?? 'balanced'];
 
@@ -43,8 +57,10 @@ const getMode = () => FRAME.modes[settings?.frameMode ?? 'balanced'];
 function resizeCanvas() {
   const { innerWidth, innerHeight, devicePixelRatio } = window;
   const { resolution, restResolution } = getMode();
-  const scale = onBattery ? restResolution : resolution;
-  const ratio = Math.min(devicePixelRatio, Math.max(1, devicePixelRatio * scale));
+  const { level, limits } = guard;
+  const scale = Math.min(onBattery ? restResolution : resolution, limits.resolution);
+  const lowest = level > 0 ? GUARD.minRatio : 1;
+  const ratio = Math.min(devicePixelRatio, Math.max(lowest, devicePixelRatio * scale));
   if (canvas.width === Math.round(innerWidth * ratio) && canvas.height === Math.round(innerHeight * ratio)) return;
   canvas.width = Math.round(innerWidth * ratio);
   canvas.height = Math.round(innerHeight * ratio);
@@ -111,10 +127,10 @@ function getFps() {
   const wanted = onBattery || renderMode === 'background' ? restFps : fps;
   const isFollowing = surfaces.windowsMovedFor < WINDOW.followSeconds;
   const isHolding = gifts.held || sacks.held || snowballs.held || isFollowing;
-  return isHolding ? Math.max(wanted, FRAME.holdingFps) : wanted;
+  return Math.min(guard.limits.maxFps, isHolding ? Math.max(wanted, FRAME.holdingFps) : wanted);
 }
 
-const loop = new FrameLoop(renderFrame, getFps);
+const loop = new FrameLoop(renderFrame, getFps, guard);
 
 function updateLoop() {
   if (settings !== null && renderMode !== 'paused') loop.start();
@@ -158,7 +174,9 @@ window.addEventListener('contextmenu', (event) => event.preventDefault());
 window.addEventListener('resize', resize);
 
 window.floera.onSettings((newSettings) => {
-  settings = newSettings;
+  chosen = newSettings;
+  applyLimits();
+  guard.restart();
   resizeCanvas();
   updateLoop();
 });

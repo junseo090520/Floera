@@ -20,6 +20,28 @@ export const FRAME = {
   maxStep: 0.05,
 };
 
+// 느린 PC에서 끊기지 않게 스스로 부담을 줄이는 기준
+export const GUARD = {
+  // 단계마다 초당 횟수의 상한, 해상도 비율, 내리는 양의 비율
+  levels: [
+    { maxFps: Infinity, resolution: 1, amount: 1 },
+    { maxFps: Infinity, resolution: 0.75, amount: 1 },
+    { maxFps: 36, resolution: 0.75, amount: 0.8 },
+    { maxFps: 30, resolution: 0.6, amount: 0.6 },
+    { maxFps: 24, resolution: 0.5, amount: 0.4 },
+  ],
+  // 배율이 낮은 화면에서도 이보다 더 흐리게 하지는 않는다.
+  minRatio: 0.6,
+  // 목표 간격보다 이 배율 넘게 걸리면 늦은 장면으로 센다.
+  lateRatio: 1.35,
+  windowSeconds: 1.5,
+  busyShare: 0.15,
+  calmShare: 0.03,
+  settleSeconds: 1.2,
+  recoverySeconds: 60,
+  maxRecoverySeconds: 960,
+};
+
 export const WIND = {
   maxSpeed: 220,
   // 주기가 서로 다른 파동을 더해 반복이 드러나지 않게 한다. [진동수, 비중]
