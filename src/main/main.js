@@ -20,12 +20,21 @@ function updateSettings(changes) {
   return settings;
 }
 
-function getLaunchAtLogin() {
-  return {
-    // 개발 모드에서는 electron.exe 자체가 등록되므로 설치된 앱에서만 허용한다.
-    available: app.isPackaged,
-    enabled: app.isPackaged && app.getLoginItemSettings({ args: [HIDDEN_LAUNCH_ARG] }).openAtLogin,
-  };
+// 설치하지 않고 실행하면 electron.exe가 등록되므로, 어떤 앱을 열지 프로젝트 폴더도 함께 넘긴다.
+function getLoginItem() {
+  const args = app.isPackaged ? [HIDDEN_LAUNCH_ARG] : [app.getAppPath(), HIDDEN_LAUNCH_ARG];
+  return { path: process.execPath, args };
+}
+
+// 작업 관리자의 시작 앱에서 꺼 두었으면 등록되어 있어도 꺼진 것으로 본다.
+function isLaunchedAtLogin() {
+  const { openAtLogin, executableWillLaunchAtLogin } = app.getLoginItemSettings(getLoginItem());
+  return openAtLogin && executableWillLaunchAtLogin;
+}
+
+function setLaunchAtLogin(enabled) {
+  app.setLoginItemSettings({ ...getLoginItem(), openAtLogin: enabled === true });
+  return isLaunchedAtLogin();
 }
 
 function registerSettingsIpc() {
@@ -40,15 +49,10 @@ function registerSettingsIpc() {
     settings: settingsStore.get(),
     defaults: settingsStore.DEFAULTS,
     ranges: settingsStore.RANGES,
-    launchAtLogin: getLaunchAtLogin(),
+    launchAtLogin: isLaunchedAtLogin(),
   }));
   handleFromSettings('settings:update', (changes) => updateSettings(changes));
-  handleFromSettings('settings:set-launch-at-login', (enabled) => {
-    if (app.isPackaged) {
-      app.setLoginItemSettings({ openAtLogin: enabled === true, args: [HIDDEN_LAUNCH_ARG] });
-    }
-    return getLaunchAtLogin();
-  });
+  handleFromSettings('settings:set-launch-at-login', setLaunchAtLogin);
   handleFromSettings('app:quit', () => app.quit());
 }
 

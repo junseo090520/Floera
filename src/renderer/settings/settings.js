@@ -5,13 +5,12 @@ const options = document.getElementById('options');
 const status = document.getElementById('status');
 const resetButton = document.getElementById('reset');
 const launchAtLogin = document.getElementById('launch-at-login');
-const launchNote = document.getElementById('launch-note');
 const switches = [...form.querySelectorAll('[role="switch"][name]')];
 const sliders = [...form.querySelectorAll('.slider')];
 const steppers = [...form.querySelectorAll('.stepper')];
 const weatherParts = [...form.querySelectorAll('[data-weather]')];
 
-const { settings: loaded, defaults, ranges, launchAtLogin: launchState } = await window.floera.load();
+const { settings: loaded, defaults, ranges, launchAtLogin: isLaunchedAtLogin } = await window.floera.load();
 const preview = new ScenePreview(document.getElementById('preview'));
 
 let settings = loaded;
@@ -56,12 +55,6 @@ async function change(changes, undo = null) {
   render();
 }
 
-function showLaunchAtLogin({ available, enabled }) {
-  launchAtLogin.checked = enabled;
-  launchAtLogin.disabled = !available;
-  launchNote.hidden = available;
-}
-
 function readInput(input) {
   if (input.type === 'checkbox') return input.checked;
   if (input.type === 'range') return input.valueAsNumber;
@@ -97,7 +90,7 @@ resetButton.addEventListener('click', () => {
 });
 
 launchAtLogin.addEventListener('change', async () => {
-  showLaunchAtLogin(await window.floera.setLaunchAtLogin(launchAtLogin.checked));
+  launchAtLogin.checked = await window.floera.setLaunchAtLogin(launchAtLogin.checked);
 });
 document.getElementById('quit').addEventListener('click', () => window.floera.quit());
 
@@ -108,5 +101,5 @@ window.floera.onChanged((changed) => {
   render();
 });
 
-showLaunchAtLogin(launchState);
+launchAtLogin.checked = isLaunchedAtLogin;
 render();
