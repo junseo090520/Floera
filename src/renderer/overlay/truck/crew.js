@@ -1,16 +1,15 @@
-import { CREW, SACK } from '../config.js';
-import { drawSack } from '../foliage/sackPainter.js';
+import { CREW } from '../config.js';
 import { drawWorker } from './crewPainter.js';
 
 const mix = (from, to, progress) => from + (to - from) * progress;
 const smooth = (value) => value * value * (3 - 2 * value);
 
-// 쓰레기차에서 내려 자루를 나르는 사람들. 한 사람은 다음 순서로 움직인다.
-// exit(내리기) → walk(자루로) → lift(들기) → carry(투입구로) → toss(던져 넣기) → 다음 자루로 가거나 return(차로) → board(타기)
+// 쓰레기차에서 내려 짐(자루와 장식)을 나르는 사람들. 한 사람은 다음 순서로 움직인다.
+// exit(내리기) → walk(짐으로) → lift(들기) → carry(투입구로) → toss(던져 넣기) → 다음 짐으로 가거나 return(차로) → board(타기)
 export class Crew {
-  // groundAt(x)은 발이 닿는 높이, load(자루, x, y, 크기)는 자루를 투입구에 넣는 함수이다.
-  constructor(sacks, { groundAt, load }) {
-    this.sacks = sacks;
+  // groundAt(x)은 발이 닿는 높이, load(짐, x, y, 크기)는 짐을 투입구에 넣는 함수이다.
+  constructor(cargo, { groundAt, load }) {
+    this.cargo = cargo;
     this.groundAt = groundAt;
     this.load = load;
     this.workers = [];
@@ -29,7 +28,7 @@ export class Crew {
     this.workers.length = 0;
   }
 
-  // 자루가 하나면 조수만, 여럿이면 운전사도 내린다.
+  // 짐이 하나면 조수만, 여럿이면 운전사도 내린다.
   // place는 차가 멈춘 자리로, 문(doorX, doorY)과 투입구 앞(hopperX), 차의 방향, 맡을 범위(minX, maxX)를 담는다.
   send(place) {
     this.place = place;
@@ -41,12 +40,12 @@ export class Crew {
 
   listReachable() {
     const { minX, maxX } = this.place;
-    return this.sacks.listReady().filter(({ x }) => x >= minX && x <= maxX);
+    return this.cargo.listReady().filter(({ x }) => x >= minX && x <= maxX);
   }
 
-  // 다른 사람이 맡지 않은 자루 가운데 가장 가까운 것
+  // 다른 사람이 맡지 않은 짐 가운데 가장 가까운 것
   chooseTarget(worker) {
-    const isFree = (sack) => !this.workers.some((other) => other !== worker && other.target === sack);
+    const isFree = (load) => !this.workers.some((other) => other !== worker && other.target === load);
     const distanceTo = ({ x }) => Math.abs(x - worker.x);
     return this.listReachable().filter(isFree).sort((a, b) => distanceTo(a) - distanceTo(b))[0] ?? null;
   }
@@ -92,18 +91,18 @@ export class Crew {
   }
 
   walk(worker, dt) {
-    // 가는 도중에 자루를 누가 잡거나 쏟으면 다른 자루를 찾는다.
+    // 가는 도중에 누가 짐을 잡거나 쏟으면 다른 짐을 찾는다.
     if (!this.listReachable().includes(worker.target)) {
       this.findWork(worker);
       return;
     }
     const side = Math.sign(worker.target.x - worker.x) || 1;
-    const reach = (SACK.width / 2) * this.sacks.sizeOf(worker.target) * CREW.gripDistance;
+    const reach = this.cargo.halfWidth(worker.target) * CREW.gripDistance;
     if (!this.walkTo(worker, worker.target.x - side * reach, CREW.walkSpeed, dt)) return;
     worker.facing = side;
     const { target } = worker;
-    this.sacks.take(target);
-    worker.carried = { sack: target, fromX: target.x, fromY: target.y, size: this.sacks.sizeOf(target) };
+    this.cargo.take(target);
+    worker.carried = { load: target, fromX: target.x, fromY: this.cargo.bottomOf(target), size: this.cargo.scaleOf(target) };
     this.enter(worker, 'lift');
   }
 
@@ -124,9 +123,8 @@ export class Crew {
 
   toss(worker) {
     if (worker.carried && worker.time >= CREW.tossSeconds * CREW.releaseAt) {
-      const { sack } = worker.carried;
-      const { x, y } = this.carriedPose(worker);
-      this.load(sack, x, y, CREW.carryScale);
+      const { x, y, scale } = this.carriedPose(worker);
+      this.load(worker.carried.load, x, y, scale);
       worker.carried = null;
     }
     if (worker.time >= CREW.tossSeconds) this.findWork(worker);
@@ -148,9 +146,10 @@ export class Crew {
     const raised = state === 'toss' ? smooth(Math.min(1, time / (CREW.tossSeconds * CREW.releaseAt))) : 0;
     const heldX = x + facing * (CREW.hold.x + raised * CREW.raise.x);
     const heldY = y + CREW.hold.y - raised * CREW.raise.y - Math.abs(Math.sin(step)) * 1.5;
-    if (state !== 'lift') return { x: heldX, y: heldY, scale: CREW.carryScale };
+    const heldScale = this.cargo.fit(carried.load, CREW.carryScale);
+    if (state !== 'lift') return { x: heldX, y: heldY, scale: heldScale };
     const progress = smooth(Math.max(0, (time / CREW.liftSeconds - CREW.gripAt) / (1 - CREW.gripAt)));
-    return { x: mix(carried.fromX, heldX, progress), y: mix(carried.fromY, heldY, progress), scale: mix(carried.size, CREW.carryScale, progress) };
+    return { x: mix(carried.fromX, heldX, progress), y: mix(carried.fromY, heldY, progress), scale: mix(carried.size, heldScale, progress) };
   }
 
   draw(context) {
@@ -174,8 +173,6 @@ export class Crew {
   }
 
   drawCarried(context, worker) {
-    if (!worker.carried) return;
-    const { x, y, scale } = this.carriedPose(worker);
-    drawSack(context, { ...worker.carried.sack, x, y, time: SACK.appearSeconds }, scale, () => {});
+    if (worker.carried) this.cargo.draw(context, worker.carried.load, this.carriedPose(worker));
   }
 }

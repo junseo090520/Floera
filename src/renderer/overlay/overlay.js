@@ -25,10 +25,10 @@ const surfaces = new Surfaces(snowfall);
 const petals = new Foliage(PETAL, surfaces);
 const leaves = new Foliage(LEAF, surfaces);
 const sacks = new Sacks(surfaces, [petals, leaves]);
-const truck = new GarbageTruck(surfaces, [petals, leaves], sacks);
 const snowballs = new Snowballs(snowfall, surfaces);
 const fire = new Fire();
 const gifts = new Gifts(surfaces, snowballs);
+const truck = new GarbageTruck(surfaces, [petals, leaves], sacks, gifts);
 const santa = new Santa(gifts);
 snowballs.onUndress = (accessory, x, y) => gifts.addItem(accessory, x, y);
 

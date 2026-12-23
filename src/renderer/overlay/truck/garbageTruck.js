@@ -1,23 +1,23 @@
-import { CREW, SACK, TRUCK } from '../config.js';
-import { drawSack } from '../foliage/sackPainter.js';
+import { CREW, TRUCK } from '../config.js';
 import { randomBetween } from '../random.js';
+import { Cargo } from './cargo.js';
 import { Crew } from './crew.js';
 import { drawTruckBack, drawTruckFront } from './truckPainter.js';
 
 const mix = (from, to, progress) => from + (to - from) * progress;
 const smooth = (value) => value * value * (3 - 2 * value);
 
-// 자루가 놓인 지 일정 시간이 지나면 오는 쓰레기차. 자루가 모인 곳마다 멈추면 사람이 내려 자루를 싣는다.
+// 자루나 철 지난 눈사람 장식이 놓인 지 일정 시간이 지나면 오는 쓰레기차. 모인 곳마다 멈추면 사람이 내려 싣는다.
 export class GarbageTruck {
-  constructor(surfaces, foliages, sacks) {
+  constructor(surfaces, foliages, sacks, gifts) {
     this.surfaces = surfaces;
     this.foliages = foliages;
-    this.sacks = sacks;
+    this.cargo = new Cargo(sacks, gifts);
     this.trip = null;
     this.waited = 0;
-    this.crew = new Crew(sacks, {
+    this.crew = new Crew(this.cargo, {
       groundAt: (x) => this.groundNear(x, CREW.sinkDepth),
-      load: (sack, x, y, size) => this.trip.loading.push({ sack, time: 0, fromX: x, fromY: y, size }),
+      load: (load, x, y, size) => this.trip.loading.push({ load, time: 0, fromX: x, fromY: y, size }),
     });
   }
 
@@ -32,15 +32,16 @@ export class GarbageTruck {
     return this.trip === null;
   }
 
-  update(dt, { settings }) {
+  update(dt, { settings, snowing }) {
+    this.cargo.isWinter = snowing;
     if (this.trip) {
       this.work(this.trip, dt);
       return;
     }
-    // 자루가 하나라도 있는 동안에만 시간이 흐른다.
-    this.waited = this.sacks.isEmpty ? 0 : this.waited + dt;
+    // 가져갈 것이 하나라도 있는 동안에만 시간이 흐른다.
+    this.waited = this.cargo.isEmpty ? 0 : this.waited + dt;
     if (this.waited < settings.truckInterval * 60) return;
-    if (this.sacks.listReady().length > 0 && this.hasRoom()) this.arrive();
+    if (this.cargo.listReady().length > 0 && this.hasRoom()) this.arrive();
   }
 
   // 눈이나 잎이 너무 높이 쌓여 있으면 낮아질 때까지 기다린다.
@@ -72,16 +73,16 @@ export class GarbageTruck {
     if ((trip.x - leaveX) * trip.direction >= 0) this.trip = null;
   }
 
-  // 자루가 투입구 바로 뒤에 오는 위치
-  stopFor(sack, direction) {
-    return sack.x + direction * (TRUCK.length / 2 + TRUCK.pickupGap);
+  // 짐이 투입구 바로 뒤에 오는 위치
+  stopFor({ x }, direction) {
+    return x + direction * (TRUCK.length / 2 + TRUCK.pickupGap);
   }
 
   // 앞쪽에 남은 자루 가운데 가까운 것부터 한 번에 나를 만큼 묶어, 그 끝에 멈출 자리를 정한다.
   // 묶음에 든 자루는 모두 멈춘 차의 뒤쪽에 놓인다. 남은 자루가 없으면 null을 반환한다.
   planStop({ x, direction }) {
-    const ahead = this.sacks.listReady()
-      .map((sack) => this.stopFor(sack, direction))
+    const ahead = this.cargo.listReady()
+      .map((load) => this.stopFor(load, direction))
       .filter((stopX) => (stopX - x) * direction >= -TRUCK.stopTolerance)
       .sort((a, b) => (a - b) * direction);
     return ahead.findLast((stopX) => Math.abs(stopX - ahead[0]) <= TRUCK.collectSpan) ?? null;
@@ -96,7 +97,7 @@ export class GarbageTruck {
 
   hasWorkAt(stopX, direction) {
     const { minX, maxX } = this.reachOf(stopX, direction);
-    return this.sacks.listReady().some((sack) => sack.x >= minX && sack.x <= maxX);
+    return this.cargo.listReady().some(({ x }) => x >= minX && x <= maxX);
   }
 
   drive(trip, dt) {
@@ -192,19 +193,17 @@ export class GarbageTruck {
     context.scale(direction, 1);
   }
 
-  // 던진 자루가 투입구 위로 날아가, 옆판 뒤로 떨어져 들어간다.
-  drawLoading(context, { x, y, direction }, { sack, time, fromX, fromY, size }) {
+  // 던진 짐이 투입구 위로 날아가, 옆판 뒤로 떨어져 들어간다.
+  drawLoading(context, { x, y, direction }, { load, time, fromX, fromY, size }) {
     const progress = time / TRUCK.loadSeconds;
     const lift = smooth(Math.min(1, progress / TRUCK.liftRatio));
     const drop = Math.max(0, (progress - TRUCK.liftRatio) / (1 - TRUCK.liftRatio)) ** 2;
     const hopperX = x + direction * TRUCK.hopper.x;
-    const pose = {
-      ...sack,
+    const { lipScale, floorScale } = TRUCK.hopper;
+    this.cargo.draw(context, load, {
       x: mix(fromX, hopperX, lift),
       y: mix(mix(fromY, y + TRUCK.hopper.lipY, lift), y + TRUCK.hopper.floorY, drop) - Math.sin(lift * Math.PI) * TRUCK.liftArc,
-      time: SACK.appearSeconds,
-    };
-    const scale = mix(mix(size, TRUCK.hopper.lipScale, lift), TRUCK.hopper.floorScale, drop);
-    drawSack(context, pose, scale, () => {});
+      scale: mix(mix(size, this.cargo.fit(load, lipScale), lift), this.cargo.fit(load, floorScale), drop),
+    });
   }
 }

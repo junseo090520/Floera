@@ -59,8 +59,17 @@ export class Gifts {
     this.items.push({ accessory, x, y, vx, vy, time: 0 });
   }
 
+  // 바닥에 가만히 놓여 있는 장신구들
+  listRestingItems() {
+    return this.items.filter((item) => item !== this.held && item.vy === 0);
+  }
+
+  takeItem(item) {
+    this.items.splice(this.items.indexOf(item), 1);
+  }
+
   groundAt(x) {
-    return this.surfaces.floor.topAt(clamp(x, 0, this.width)) - GIFT.size / 2;
+    return this.surfaces.groundAt(clamp(x, 0, this.width)) - GIFT.size / 2;
   }
 
   // 나중에 놓인 것이 위에 보이므로 뒤에서부터 찾는다.
@@ -102,7 +111,7 @@ export class Gifts {
     this.setTarget(null);
     this.held = null;
     if (!target || !this.snowballs.balls.includes(target)) return;
-    this.items.splice(this.items.indexOf(held), 1);
+    this.takeItem(held);
     this.snowballs.dress(target, held.accessory, nearestNeck(target, held.y));
     this.burst(held.x, held.y, 10);
   }
