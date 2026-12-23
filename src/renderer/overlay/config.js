@@ -289,6 +289,9 @@ export const FOLIAGE = {
   iconLandingChance: 0.5,
   minRestSeconds: 12,
   maxRestSeconds: 26,
+  // 제철이 아닌 잎은 이 안에 사라진다.
+  offSeasonMinSeconds: 3,
+  offSeasonMaxSeconds: 6,
   fadeSeconds: 2.5,
   maxResting: 400,
   // 내려앉는 동안 미끄러지고 돌다가 멈춘다.
@@ -315,7 +318,10 @@ export const PILE = {
   maxSlope: 0.55,
   depositRadius: 44,
   smoothRate: 1.2,
-  minGrabHeight: 4,
+  // 얇게 깔린 잎도 보이는 만큼은 담을 수 있게 한다.
+  minGrabHeight: 1.5,
+  // 이보다 낮으면 다 치워진 자리로 보고 남은 잎을 지운다.
+  emptyHeight: 0.05,
   // 계절이 바뀌면 이 시간 동안 옅어지다 사라진다.
   fadeSeconds: 2.5,
   // 커서가 빠르게 스치면 표면의 잎이 이만큼 날린다.
@@ -440,6 +446,7 @@ export const CREW = {
   releaseAt: 0.45,
   // 자루는 들어 올리면서 이 크기로 줄어든다.
   carryScale: 0.55,
+  accessoryFit: 1.5,
   hold: { x: 24, y: -20 },
   raise: { x: 6, y: 26 },
   bowAngle: 0.75,

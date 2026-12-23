@@ -230,10 +230,13 @@ export class PilePainter {
     const eroded = [];
     for (let slot = 0; slot < this.covered.length; slot++) {
       const height = pile.heightAt(slot * this.spacing);
-      if (height < this.covered[slot] - erosion) eroded.push(slot);
+      const isEmptied = height < PILE.emptyHeight && this.surfaceLeaves[slot].length > 0;
+      if (isEmptied || height < this.covered[slot] - erosion) eroded.push(slot);
       else if (height > this.covered[slot] + gap) this.addFiller(pile, slot, height);
     }
     this.erode(pile, eroded);
+    // 받쳐 줄 더미가 낮아졌으면 허공에 남지 않게 버린다.
+    this.fillers = this.fillers.filter(({ x, height }) => pile.heightAt(x) >= height - erosion);
     for (const filler of this.fillers) filler.age += dt;
     const isDone = ({ age, x }) => age >= PILE.fillerSeconds && this.isRefreshingAt(x);
     for (const filler of this.fillers) if (isDone(filler)) this.placeLoose(pile, filler);
@@ -254,7 +257,7 @@ export class PilePainter {
 
   addFiller(pile, slot, height) {
     this.covered[slot] = height;
-    this.fillers.push(this.createLoose(slot * this.spacing, pile.baseY - height));
+    this.fillers.push({ ...this.createLoose(slot * this.spacing, pile.baseY - height), height });
   }
 
   // 낮아진 자리들을 가까운 것끼리 묶어 다시 그린다.
@@ -275,7 +278,7 @@ export class PilePainter {
     for (const slot of slots) {
       const height = pile.heightAt(slot * spacing);
       this.covered[slot] = height;
-      surfaceLeaves[slot] = surfaceLeaves[slot].filter((leaf) => leaf.height <= height + erosion);
+      surfaceLeaves[slot] = height < PILE.emptyHeight ? [] : surfaceLeaves[slot].filter((leaf) => leaf.height <= height + erosion);
     }
     const first = slots[0] - margin;
     const last = slots.at(-1) + margin;
@@ -319,6 +322,8 @@ export class PilePainter {
     const { heights, columnWidth, baseY } = pile;
     this.filled ??= new Float32Array(heights.length);
     const { filled } = this;
+    // 그사이 낮아진 곳은 지워졌으므로, 예전 높이에 띠가 남지 않게 지금 높이에서 다시 시작한다.
+    for (let index = 0; index < heights.length; index++) filled[index] = Math.min(filled[index], heights[index]);
     const inset = this.averageRadius * PILE.bodyInset;
     // 이웃한 조각과 틈이 생기지 않게 한 열씩 겹친다.
     const first = Math.max(0, Math.floor(strip.left / columnWidth) - 1);
@@ -351,7 +356,7 @@ export class PilePainter {
     for (let index = 0; index < outline.length; index++) {
       const x = (first + index) * columnWidth;
       if (x < strip.left || x >= right) continue;
-      filled[first + index] = Math.min(hasGrown ? outline[index] : base[index], heights[first + index]);
+      if (hasGrown) filled[first + index] = outline[index];
     }
   }
 

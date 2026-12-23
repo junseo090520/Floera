@@ -53,7 +53,7 @@ export class Foliage {
       slope: 0,
       flatness: randomBetween(FOLIAGE.minFlatness, FOLIAGE.maxFlatness),
       restTime: 0,
-      restLeft: 0,
+      restLeft: Infinity,
       // 앞으로 쌓일 잎의 면적. null이면 착지할 때 크기에 맞춰 정하고, 다 쌓였으면 0이다.
       area: null,
       isPoured: false,
@@ -180,7 +180,11 @@ export class Foliage {
     piece.vx *= FOLIAGE.slideRatio;
     piece.spin = randomBetween(-1, 1) * FOLIAGE.settleSpin;
     piece.restTime = 0;
-    piece.restLeft = randomBetween(FOLIAGE.minRestSeconds, FOLIAGE.maxRestSeconds);
+    // 바람에 날렸다가 다시 앉아도 남은 시간은 되돌아가지 않는다.
+    const restSeconds = this.isActive
+      ? randomBetween(FOLIAGE.minRestSeconds, FOLIAGE.maxRestSeconds)
+      : randomBetween(FOLIAGE.offSeasonMinSeconds, FOLIAGE.offSeasonMaxSeconds);
+    piece.restLeft = Math.min(piece.restLeft, restSeconds);
     this.resting.push(piece);
   }
 
@@ -209,6 +213,7 @@ export class Foliage {
     const friction = Math.exp(-FOLIAGE.slideFriction * dt);
     piece.restTime += dt;
     piece.restLeft -= dt;
+    if (!this.isActive) piece.restLeft = Math.min(piece.restLeft, FOLIAGE.offSeasonMaxSeconds);
     piece.settled += (1 - piece.settled) * (1 - Math.exp(-FOLIAGE.settleRate * 2 * dt));
     piece.vx *= friction;
     piece.spin *= friction;
