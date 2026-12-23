@@ -1,5 +1,5 @@
 import { SANTA } from '../config.js';
-import { randomBetween } from '../random.js';
+import { clamp, createDirectionPicker, randomBetween } from '../random.js';
 import { drawSleigh } from './santaPainter.js';
 
 // 가끔 썰매를 타고 하늘을 지나가며 선물을 하나 떨어뜨린다.
@@ -10,6 +10,7 @@ export class Santa {
     this.sparkles = [];
     this.waiting = randomBetween(SANTA.minFirstWait, SANTA.maxFirstWait);
     this.interval = null;
+    this.pickDirection = createDirectionPicker();
   }
 
   resize(width, height) {
@@ -41,16 +42,21 @@ export class Santa {
   }
 
   depart(surfaces) {
-    const direction = Math.random() < 0.5 ? -1 : 1;
-    const sky = this.height - surfaces.floor.peak;
+    const direction = this.pickDirection();
+    // 하늘 꼭대기부터 쌓인 눈 바로 위까지 아무 높이에서나 와서, 비스듬히 오르내리며 지나간다.
+    const lowest = Math.max(SANTA.minAltitude, this.height - surfaces.floor.peak - SANTA.snowMargin);
+    const startY = randomBetween(SANTA.minAltitude, lowest);
+    const endY = clamp(startY + randomBetween(-1, 1) * SANTA.maxClimb, SANTA.minAltitude, lowest);
     this.flight = {
       direction,
       x: direction > 0 ? -SANTA.length : this.width + SANTA.length,
-      baseY: Math.max(SANTA.minAltitude, sky * randomBetween(0.14, 0.24)),
+      startY,
+      // 옆으로 1만큼 갈 때 내려가는 정도
+      slope: (endY - startY) / (this.width + SANTA.length * 2),
       y: 0,
       tilt: 0,
       time: randomBetween(0, 10),
-      dropX: this.width * randomBetween(0.22, 0.78),
+      dropX: this.width * randomBetween(SANTA.minDrop, SANTA.maxDrop),
       hasDropped: false,
     };
     this.waiting = this.interval * 60 * randomBetween(1 - SANTA.waitVariation, 1 + SANTA.waitVariation);
@@ -60,8 +66,9 @@ export class Santa {
     const { flight } = this;
     flight.time += dt;
     flight.x += flight.direction * SANTA.speed * dt;
-    flight.y = flight.baseY + Math.sin(flight.time * 1.3) * SANTA.bob;
-    flight.tilt = Math.cos(flight.time * 1.3) * SANTA.maxTilt;
+    const travelled = flight.direction > 0 ? flight.x + SANTA.length : this.width + SANTA.length - flight.x;
+    flight.y = flight.startY + flight.slope * travelled + Math.sin(flight.time * 1.3) * SANTA.bob;
+    flight.tilt = Math.atan(flight.slope) + Math.cos(flight.time * 1.3) * SANTA.maxTilt;
     if (Math.random() < SANTA.sparklesPerSecond * dt) this.addSparkle(flight);
     if (!flight.hasDropped && (flight.x - flight.dropX) * flight.direction >= 0) {
       flight.hasDropped = true;

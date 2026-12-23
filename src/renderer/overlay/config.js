@@ -252,6 +252,13 @@ export const SANTA = {
   // 하늘이 이보다 좁으면 오지 않는다.
   minClearance: 280,
   minAltitude: 62,
+  // 쌓인 눈에서 이만큼은 떨어져서 난다.
+  snowMargin: 190,
+  // 화면을 가로지르는 동안 오르내리는 최대 높이
+  maxClimb: 160,
+  // 선물을 떨어뜨리는 곳. 화면 폭에 대한 비율이다.
+  minDrop: 0.06,
+  maxDrop: 0.94,
   speed: 135,
   scale: 1.1,
   length: 220,

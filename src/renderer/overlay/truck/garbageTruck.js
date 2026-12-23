@@ -1,5 +1,5 @@
 import { CREW, TRUCK } from '../config.js';
-import { randomBetween } from '../random.js';
+import { createDirectionPicker, randomBetween } from '../random.js';
 import { Cargo } from './cargo.js';
 import { Crew } from './crew.js';
 import { drawTruckBack, drawTruckFront } from './truckPainter.js';
@@ -15,6 +15,7 @@ export class GarbageTruck {
     this.cargo = new Cargo(sacks, gifts);
     this.trip = null;
     this.waited = 0;
+    this.pickDirection = createDirectionPicker();
     this.crew = new Crew(this.cargo, {
       groundAt: (x) => this.groundNear(x, CREW.sinkDepth),
       load: (load, x, y, size) => this.trip.loading.push({ load, time: 0, fromX: x, fromY: y, size }),
@@ -53,7 +54,7 @@ export class GarbageTruck {
   }
 
   arrive() {
-    const direction = Math.random() < 0.5 ? -1 : 1;
+    const direction = this.pickDirection();
     const x = direction > 0 ? -TRUCK.length : this.width + TRUCK.length;
     this.waited = 0;
     this.trip = {
