@@ -50,7 +50,13 @@ export class ScenePreview {
     this.frameRequest = 0;
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('resize', () => {
+      this.resize();
+      // 멈춰 있을 때는 다음 그림이 없으므로 채워진 장면을 바로 그린다.
+      if (this.frameRequest || !this.settings) return;
+      this.skipAhead();
+      this.draw();
+    });
     // 설정 창을 보고 있지 않을 때는 미리보기를 멈춘다.
     window.addEventListener('blur', () => this.stop());
     window.addEventListener('focus', () => this.resume());

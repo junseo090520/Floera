@@ -1,8 +1,9 @@
 import { ScenePreview } from './preview.js';
+import { setUpTabs } from './tabs.js';
 
 const form = document.getElementById('settings');
-const options = document.getElementById('options');
-const status = document.getElementById('status');
+// 효과를 꺼 두면 바꿀 수 없는 설정들
+const effectOptions = [...form.querySelectorAll('[data-needs-effect]')];
 const resetButton = document.getElementById('reset');
 const launchAtLogin = document.getElementById('launch-at-login');
 const switches = [...form.querySelectorAll('[role="switch"][name]')];
@@ -42,9 +43,8 @@ function render() {
     stepper.querySelector('[data-step="1"]').disabled = value >= ranges[name].max;
   }
   for (const part of weatherParts) part.hidden = !part.dataset.weather.split(' ').includes(settings.weather);
-  options.disabled = !settings.enabled;
+  for (const group of effectOptions) group.disabled = !settings.enabled;
   document.body.classList.toggle('is-off', !settings.enabled);
-  status.textContent = settings.enabled ? '바꾸면 바탕화면에 바로 적용됩니다.' : '꺼져 있습니다. 켜면 설정을 바꿀 수 있습니다.';
   resetButton.textContent = beforeReset ? '되돌리기' : '기본값으로';
   resetButton.disabled = !settings.enabled;
   preview.setSettings(settings);
@@ -109,5 +109,6 @@ window.floera.onChanged((changed) => {
   render();
 });
 
+setUpTabs(form.querySelector('[role="tablist"]'));
 launchAtLogin.checked = isLaunchedAtLogin;
 render();
